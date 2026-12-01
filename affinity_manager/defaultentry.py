@@ -219,10 +219,38 @@ def xdg_mime_default(entry_name: str, mime: str) -> str | None:
     return None
 
 
+def install_document_definitions() -> list[str]:
+    """Make sure the desktop knows the Affinity document types and can make
+    thumbnails of them. Returns problems, for the notes.
+
+    The installer's job, done by its own code: the definitions are the same
+    for every prefix, so an install writes them whoever hosts it. Run here as
+    well because a Default set up before they existed -- or by an installer
+    hosted before it wrote them -- would otherwise never get them, and a
+    default handler for application/af means nothing to a file manager that
+    has never heard of the type."""
+    try:
+        from . import aol
+        install = getattr(aol.module(), "install_document_definitions", None)
+    except Exception as exc:  # noqa: BLE001 -- reported, not fatal
+        return [f"Affinity document types not checked: {exc}"]
+    if install is None:
+        return ["The installer in use cannot install the Affinity document types "
+                "and thumbnails; a newer one can."]
+    problems: list[str] = []
+
+    def log(message, level="info"):
+        if level in ("warning", "error"):
+            problems.append(message)
+
+    install(log)
+    return problems
+
+
 def apply(p: DefaultPlan) -> list[str]:
     """Make the prefix in the plan the Default. Returns notes for the user."""
     command, takes_files = launch_command(p.to_path)
-    notes: list[str] = []
+    notes: list[str] = install_document_definitions()
     apps = desktopentry.applications_dir()
     apps.mkdir(parents=True, exist_ok=True)
     markers = [f"{DEFAULT_MARKER}={p.to_name}", f"{desktopentry.MARKER}={p.to_name}"]

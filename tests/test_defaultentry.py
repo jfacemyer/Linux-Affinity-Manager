@@ -141,3 +141,39 @@ def test_launch_goes_through_the_launcher_that_loads_the_fixes(tmp_path, monkeyp
                         lambda argv, **kw: started.setdefault("argv", argv))
     installer.launch_affinity(prefix)
     assert Path(started["argv"][-1]).name == "affinity-on-linux.exe"
+
+
+def test_making_a_default_installs_the_document_types_and_reports_problems(
+        host, monkeypatch, no_document_definitions):
+    """A Default made before the installer wrote the document types would
+    otherwise never get them -- and with them the thumbnails."""
+    import types
+    from affinity_manager import aol
+    calls = []
+
+    def install(log):
+        calls.append(1)
+        log("installed", "info")
+        log("update-mime-database exited 1", "warning")
+        return False
+
+    monkeypatch.setattr(aol, "module",
+                        lambda: types.SimpleNamespace(install_document_definitions=install))
+    monkeypatch.setattr(defaultentry, "install_document_definitions", no_document_definitions)
+    root, _ = host
+    notes = defaultentry.apply(defaultentry.plan("Work", make_prefix(root, "Work")))
+    assert calls == [1]
+    assert "update-mime-database exited 1" in notes
+    assert "installed" not in notes
+
+
+def test_an_installer_without_the_document_types_is_said_not_fatal(
+        host, monkeypatch, no_document_definitions):
+    import types
+    from affinity_manager import aol
+    monkeypatch.setattr(aol, "module", lambda: types.SimpleNamespace())
+    monkeypatch.setattr(defaultentry, "install_document_definitions", no_document_definitions)
+    root, _ = host
+    notes = defaultentry.apply(defaultentry.plan("Work", make_prefix(root, "Work")))
+    assert any("cannot install the Affinity document types" in n for n in notes)
+    assert defaultentry.current() == "Work"
