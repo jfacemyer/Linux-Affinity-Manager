@@ -13,6 +13,7 @@
 - **Wine 11.22 installs [`11.22-r3`](https://github.com/jfacemyer/Affinity-Wine-Builder/releases/tag/11.22-r3)**, which has the first two fixes below.
 
 ### Fixed
+- **Signing in to Canva completes.** When the browser handed the sign-in back to Affinity, the launcher took the `affinity://` link for a file, found no such file and dropped it, so Affinity kept waiting. It now passes the link to the running Affinity, as Windows does, and keeps the sign-in code out of its log.
 - **Recent documents on the Welcome screen show thumbnails.** Images and other files that are not Affinity documents showed as black squares; PNG and JPEG files now show their picture, and other files their icon.
 - **The install clock says what it means.** It showed a minute and 55 seconds as "1:55", which reads as an hour and 55 minutes; it now says "1m 55s". It also stopped at the end of Wine's setup and started again from zero for Affinity, when the two are one install; it now runs through both.
 - **Show in Explorer opens your file manager.** The Resource Manager's Show in Explorer opened Wine's own explorer window; it now opens the folder in your desktop's file manager with the file selected.

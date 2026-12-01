@@ -590,7 +590,7 @@ THUMBNAILER_NAME = "affinity-on-linux.thumbnailer"
 # The handler this installer is meant to install, by content. The piped install
 # fetches it over the network from a branch that can be older than this file,
 # and "it starts with MZ and is over 4KB" does not tell those apart.
-HANDLER_SHA256 = "24103e65d5f35a81ba93f48ce348ef0577db6174aeb10dd0628e1262373587ab"
+HANDLER_SHA256 = "cbc4728d6673fcd278863eb6ccd292a236088d64ec510aa6929970f5d73ed120"
 
 # The same patch set on Wine 11.18, pinned for the same reason. Released on the
 # fork that carries the patches' upstream pull request.

@@ -77,7 +77,7 @@ namespace AffinityOnLinux
         private static int Main(string[] args)
         {
             OpenLog();
-            Log("invoked: " + string.Join(" | ", args));
+            Log("invoked: " + string.Join(" | ", Array.ConvertAll(args, Redact)));
 
             // Serialise. Two quick double-clicks used to both see "not running"
             // and both cold start.
@@ -139,6 +139,10 @@ namespace AffinityOnLinux
             int failed = 0;
             foreach (string a in args)
             {
+                // The Canva sign-in callback is a URL, not a file: Affinity
+                // takes it as its argument, exactly as Windows hands it over
+                // (HKCR\affinity\shell\open\command is Affinity.exe "%1").
+                if (IsCallbackUrl(a)) { docs.Add(a); continue; }
                 string dos = ToDosPath(a);
                 if (dos == null) { Note("Cannot map to a Windows path: " + a); failed = 1; continue; }
                 if (!File.Exists(dos)) { Note("No such file: " + a); failed = 1; continue; }
@@ -168,7 +172,7 @@ namespace AffinityOnLinux
                 {
                     foreach (string d in docs)
                     {
-                        Log("warm handoff: " + d);
+                        Log("warm handoff: " + Redact(d));
                         if (!HandOff(affinity, d, 2)) failed = 1;
                     }
                 }
@@ -229,7 +233,7 @@ namespace AffinityOnLinux
             }
 
             Log("cold start: launcher=" + Path.GetFileName(launcher)
-                + " twoStage=" + needsTwoStage + " args=[" + arguments + "]");
+                + " twoStage=" + needsTwoStage + " args=[" + Redact(arguments) + "]");
 
             Process child = Start(launcher, arguments);
             if (child == null) { Note("could not start " + launcher); return false; }
@@ -502,6 +506,30 @@ namespace AffinityOnLinux
         private static readonly string[] LockingExtensions =
             { ".af", ".afdesign", ".afphoto", ".afpub" };
 
+        // THE SIGN-IN CALLBACK
+        //
+        // Signing in to Canva ends with the browser opening
+        // affinity://canva/authorize?code=...&exchangeId=..., which the desktop
+        // hands to this program because it is also the affinity:// handler.
+        // Treated as a file it was refused ("No such file") and the running
+        // Affinity never heard of it, so the sign-in waited forever. It is
+        // handed over untouched: a running Affinity takes it through its
+        // single-instance channel, like a document. The code in it is a
+        // credential, so the log gets the URL without its query.
+        private static bool IsCallbackUrl(string arg)
+        {
+            return arg != null && arg.StartsWith("affinity:", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string Redact(string arg)
+        {
+            if (arg == null) return arg;
+            int scheme = arg.IndexOf("affinity:", StringComparison.OrdinalIgnoreCase);
+            if (scheme < 0) return arg;
+            int query = arg.IndexOf('?', scheme);
+            return query < 0 ? arg : arg.Substring(0, query) + "?(redacted)";
+        }
+
         private static bool WritesLock(string doc)
         {
             string ext = Path.GetExtension(doc);
@@ -513,7 +541,7 @@ namespace AffinityOnLinux
 
         private static bool HandOff(string affinity, string doc, int tries)
         {
-            if (!WritesLock(doc))
+            if (IsCallbackUrl(doc) || !WritesLock(doc))
             {
                 StartAndWait(affinity, Quote(doc), 30);
                 return true;                          // no marker to wait for
