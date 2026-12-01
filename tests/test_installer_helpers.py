@@ -1040,7 +1040,8 @@ def test_release_webview2_wait_needs_the_runtime(harness, tmp_path):
 
 def test_format_elapsed(ali):
     f = ali.AffinityInstallerGUI.format_elapsed
-    assert f(5) == "0:05" and f(754) == "12:34" and f(3723) == "1:02:03"
+    assert f(5) == "5s" and f(65) == "1m 05s" and f(754) == "12m 34s"
+    assert f(3723) == "1h 02m 03s"
 
 
 @pytest.fixture
@@ -1052,11 +1053,14 @@ def clock(ali):
     class StandIn:
         pass
 
-    for name in ("_operation_clock_safe", "_show_clock", "_stop_clock", "format_elapsed"):
+    for name in ("_operation_clock_safe", "_show_clock", "_stop_clock", "format_elapsed",
+                 "_prompt_affinity_install"):
         setattr(StandIn, name, inspect.getattr_static(ali.AffinityInstallerGUI, name))
     obj = StandIn()
     obj.timer_label = QLabel("")
     obj._clock_started = None
+    obj._clock_last = None
+    obj.operation_in_progress = False
     obj._clock_tick = QTimer()
     obj._clock_tick.setInterval(1000)
     obj._clock_settle = QTimer()
@@ -1079,7 +1083,7 @@ def _spin(app, seconds):
 def test_the_clock_runs_through_a_nested_end(clock):
     clock._operation_clock_safe(True)
     started = clock._clock_started
-    assert clock.timer_label.text().startswith("Started ") and "Elapsed 0:0" in clock.timer_label.text()
+    assert clock.timer_label.text().startswith("Started ") and "Elapsed 0s" in clock.timer_label.text()
     clock._operation_clock_safe(False)          # One-Click: the Wine step ends...
     _spin(clock.app, 0.03)
     clock._operation_clock_safe(True)           # ...and the next step starts
@@ -1092,10 +1096,42 @@ def test_the_clock_stops_after_the_last_end(clock):
     clock._operation_clock_safe(False)
     _spin(clock.app, 0.4)
     assert clock._clock_started is None
-    assert "Finished in 0:00" in clock.timer_label.text()
-    assert clock.logged and clock.logged[0].startswith("Finished in 0:00 (started ")
+    assert "Finished in 0s" in clock.timer_label.text()
+    assert clock.logged and clock.logged[0].startswith("Finished in 0s (started ")
     clock._operation_clock_safe(False)          # a stray end changes nothing
     assert len(clock.logged) == 1
+
+
+def test_installing_affinity_after_the_setup_carries_on_its_clock(clock):
+    """The question about Affinity comes after the status refresh, which
+    outlasts the settle: the clock has already stopped. Installing then is
+    still the same install, not a new one starting from nothing."""
+    clock._operation_clock_safe(True)
+    started = clock._clock_started[0]
+    clock._operation_clock_safe(False)
+    _spin(clock.app, 0.4)                       # stopped: "Finished in ..."
+    assert clock._clock_started is None
+
+    def install():
+        clock.operation_in_progress = True
+        clock._operation_clock_safe(True)
+    clock._ask_and_install_affinity = install
+    clock._prompt_affinity_install()
+    assert clock._clock_started is not None and clock._clock_started[0] == started
+    assert "Started " + started in clock.timer_label.text()
+
+
+def test_declining_affinity_leaves_the_setups_finish_alone(clock):
+    clock._operation_clock_safe(True)
+    clock._operation_clock_safe(False)
+    _spin(clock.app, 0.4)
+    finished = clock.timer_label.text()
+    clock._ask_and_install_affinity = lambda: None
+    clock._prompt_affinity_install()
+    _spin(clock.app, 0.4)
+    assert clock._clock_started is None
+    assert clock.timer_label.text() == finished
+    assert len(clock.logged) == 1, "no second Finished line"
 
 
 # --------------------------------------------------------------------------- #

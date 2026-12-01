@@ -13,6 +13,7 @@
 
 ### Fixed
 - **Recent documents on the Welcome screen show thumbnails.** Images and other files that are not Affinity documents showed as black squares; PNG and JPEG files now show their picture, and other files their icon.
+- **The install clock says what it means.** It showed a minute and 55 seconds as "1:55", which reads as an hour and 55 minutes; it now says "1m 55s". It also stopped at the end of Wine's setup and started again from zero for Affinity, when the two are one install; it now runs through both.
 - **Show in Explorer opens your file manager.** The Resource Manager's Show in Explorer opened Wine's own explorer window; it now opens the folder in your desktop's file manager with the file selected.
 - **The installer's Launch button loads the fixes.** It started Affinity.exe directly, so the plugin loader never loaded from it.
 - **Opening an image or PDF in a running Affinity no longer reports a failure.** The file opened at once, but the launcher waited for a lock file that Affinity writes only for its own documents, then asked Affinity to open it again and said "Affinity did not open" it.

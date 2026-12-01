@@ -3900,6 +3900,7 @@ class AffinityInstallerGUI(QMainWindow):
         self.timer_label.hide()
         progress_layout.addWidget(self.timer_label)
         self._clock_started = None      # (wall-clock time, monotonic) of the start
+        self._clock_last = None         # (wall-clock, monotonic start, monotonic end) of the last run
         self._clock_tick = QTimer(self)
         self._clock_tick.setInterval(1000)
         self._clock_tick.timeout.connect(self._show_clock)
@@ -5094,11 +5095,18 @@ class AffinityInstallerGUI(QMainWindow):
 
     @staticmethod
     def format_elapsed(seconds):
-        """1:05, 12:34, 1:02:03"""
+        """45s, 1m 05s, 12m 34s, 1h 02m 03s.
+
+        With units, because "1:55" -- a minute and 55 seconds -- was read as
+        an hour and 55 minutes, ten minutes into an install."""
         seconds = int(seconds)
         h, rest = divmod(seconds, 3600)
         m, s = divmod(rest, 60)
-        return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+        if h:
+            return f"{h}h {m:02d}m {s:02d}s"
+        if m:
+            return f"{m}m {s:02d}s"
+        return f"{s}s"
 
     def _operation_clock_safe(self, running):
         """Start the clock with an operation, stop it a moment after the last
@@ -5132,6 +5140,9 @@ class AffinityInstallerGUI(QMainWindow):
         took = self.format_elapsed(max(0, time.monotonic() - t0 - self._clock_settle.interval() / 1000))
         self._clock_tick.stop()
         self._clock_started = None
+        # Kept so the Affinity install offered after Wine's setup can carry on
+        # this clock rather than start a new one -- see _prompt_affinity_install.
+        self._clock_last = (started, t0, time.monotonic() - self._clock_settle.interval() / 1000)
         self.timer_label.setText(f"Started {started} · Finished in {took}")
         self.log(f"Finished in {took} (started {started})", "info")
 
@@ -10934,10 +10945,26 @@ class AffinityInstallerGUI(QMainWindow):
         Wine's setup and the Affinity install it offers are one install, timed
         as one: the clock keeps running across these questions, less the time
         they wait for an answer, instead of stopping at the end of the Wine
-        setup and starting again for Affinity."""
+        setup and starting again for Affinity.
+
+        The question usually comes after the clock has stopped, not within
+        its settle: the status refresh queued ahead of it takes longer than
+        that (11 s on a fresh prefix). So a clock that stopped since the setup
+        ended is taken up again here, and if nothing is installed after all it
+        is put back as it was, without a second "Finished" line."""
         clock = getattr(self, "_clock_settle", None)
+        resumed = False
         if clock is not None:
             clock.stop()
+            last = getattr(self, "_clock_last", None)
+            if self._clock_started is None and last is not None:
+                started, t0, ended = last
+                # Up to a minute after it stopped is the same run: what came
+                # between was the installer's own status refresh.
+                if time.monotonic() - ended < 60:
+                    self._clock_started = (started, t0)
+                    self._clock_tick.start()
+                    resumed = True
         asked = time.monotonic()
         try:
             self._ask_and_install_affinity()
@@ -10946,7 +10973,12 @@ class AffinityInstallerGUI(QMainWindow):
                 started, t0 = self._clock_started
                 self._clock_started = (started, t0 + (time.monotonic() - asked))
                 if not self.operation_in_progress:
-                    clock.start()  # nothing started: stop as usual
+                    if resumed:
+                        # Nothing was installed: the setup's own finish stands.
+                        self._clock_tick.stop()
+                        self._clock_started = None
+                    else:
+                        clock.start()  # nothing started: stop as usual
 
     def _ask_and_install_affinity(self):
         """The questions behind _prompt_affinity_install, and the install."""
