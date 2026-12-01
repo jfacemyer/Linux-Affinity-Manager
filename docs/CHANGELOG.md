@@ -6,10 +6,10 @@
 - **AffinityPluginLoader and WineFix are replaced by the Affinity on Linux fixes**, our own continuation of Noah Curoe's work, from [AffinityOnLinuxLoader](https://github.com/jfacemyer/AffinityOnLinuxLoader) and pinned by SHA-256. Installing it keeps your WineFix settings and removes AffinityPluginLoader, AffinityHook.exe included. The fixes appear in Affinity's Preferences as "Affinity on Linux fixes".
 - **`affinity-on-linux.exe` loads the fixes itself**, so there is one launcher instead of two. A document whose path has a space now opens directly on a cold start, without waiting for the window first.
 - **Three WineFix fixes are gone**, because the Affinity Wine builds make them unnecessary: command-line file opening, synchronous font enumeration and the Canva sign-in helper. Each was checked on Wine 11.22 with Affinity 3.3.3.
-
-- **Wine 11.22 installs [`11.22-r2`](https://github.com/jfacemyer/Affinity-Wine-Builder/releases/tag/11.22-r2)**, which has the fix below.
+- **Wine 11.22 installs [`11.22-r3`](https://github.com/jfacemyer/Affinity-Wine-Builder/releases/tag/11.22-r3)**, which has the first two fixes below.
 
 ### Fixed
+- **Recent documents on the Welcome screen show thumbnails.** Images and other files that are not Affinity documents showed as black squares; PNG and JPEG files now show their picture, and other files their icon.
 - **Show in Explorer opens your file manager.** The Resource Manager's Show in Explorer opened Wine's own explorer window; it now opens the folder in your desktop's file manager with the file selected.
 - **The installer's Launch button loads the fixes.** It started Affinity.exe directly, so the plugin loader never loaded from it.
 - **Opening an image or PDF in a running Affinity no longer reports a failure.** The file opened at once, but the launcher waited for a lock file that Affinity writes only for its own documents, then asked Affinity to open it again and said "Affinity did not open" it.
