@@ -14,6 +14,7 @@
 
 ### Fixed
 - **Signing in to Canva completes.** When the browser handed the sign-in back to Affinity, the launcher took the `affinity://` link for a file, found no such file and dropped it, so Affinity kept waiting. It now passes the link to the running Affinity, as Windows does, and keeps the sign-in code out of its log.
+- **Installing no longer leaves Wine's own menu entries behind.** Creating the prefix, installing .NET and WebView2, and Affinity's own installer each let Wine add launchers and file types of its own, among them a second `affinity://` handler and a second handler for .af files that ran the system's Wine. Wine's menu builder is now off for the whole install.
 - **Recent documents on the Welcome screen show thumbnails.** Images and other files that are not Affinity documents showed as black squares; PNG and JPEG files now show their picture, and other files their icon.
 - **The install clock says what it means.** It showed a minute and 55 seconds as "1:55", which reads as an hour and 55 minutes; it now says "1m 55s". It also stopped at the end of Wine's setup and started again from zero for Affinity, when the two are one install; it now runs through both.
 - **Show in Explorer opens your file manager.** The Resource Manager's Show in Explorer opened Wine's own explorer window; it now opens the folder in your desktop's file manager with the file selected.

@@ -406,6 +406,25 @@ def test_run_command_success(harness):
     assert out.strip() == "hi"
 
 
+def test_wine_menu_builder_is_off(ali):
+    """Wine's menu builder writes host entries of its own -- one claimed
+    affinity:// with the system's `wine start`. Off, added once, whatever
+    else the overrides say."""
+    env = ali.without_menu_builder({})
+    assert env["WINEDLLOVERRIDES"] == "winemenubuilder.exe=d"
+    env = ali.without_menu_builder({"WINEDLLOVERRIDES": "mscoree=;mshtml="})
+    assert env["WINEDLLOVERRIDES"] == "mscoree=;mshtml=;winemenubuilder.exe=d"
+    assert ali.without_menu_builder(dict(env)) == env
+
+
+def test_run_command_runs_wine_without_the_menu_builder(harness):
+    ok, out, _ = harness.run_command(
+        ["bash", "-c", "echo $WINEDLLOVERRIDES"], check=False,
+        env={"PATH": os.environ["PATH"], "WINEDLLOVERRIDES": "opencl=d"})
+    assert ok is True
+    assert out.strip() == "opencl=d;winemenubuilder.exe=d"
+
+
 def test_run_command_deadline(harness):
     """No non-streaming command may block the GUI forever."""
     started = time.monotonic()

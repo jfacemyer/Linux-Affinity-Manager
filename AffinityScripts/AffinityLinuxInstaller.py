@@ -585,6 +585,24 @@ def source_raw_url(path):
 
 # The file-manager thumbnailer for Affinity documents, installed from mime/
 # into ~/.local/share/thumbnailers -- see install_document_definitions().
+def without_menu_builder(env):
+    """Turn Wine's menu builder off in a Wine environment, in place.
+
+    Every Wine process the installer starts would otherwise run
+    winemenubuilder, which writes host entries of its own: wine-extension-*
+    and wine-protocol-*.desktop files, x-wine-extension MIME types and
+    icons, from the prefix's creation, .NET, WebView2 and Affinity's own
+    installer. They duplicate the entries this installer writes, run the
+    system's Wine with `wine start`, and claim application/af and affinity://
+    -- a sign-in callback that lands there never reaches Affinity. They also
+    stay behind when the prefix is removed."""
+    overrides = env.get("WINEDLLOVERRIDES", "")
+    if "winemenubuilder" not in overrides.lower():
+        env["WINEDLLOVERRIDES"] = ";".join(
+            x for x in (overrides, "winemenubuilder.exe=d") if x)
+    return env
+
+
 THUMBNAILER_NAME = "affinity-on-linux.thumbnailer"
 
 # The handler this installer is meant to install, by content. The piped install
@@ -7066,6 +7084,7 @@ class AffinityInstallerGUI(QMainWindow):
             if required_override not in dll_overrides:
                 dll_overrides.append(required_override)
         env["WINEDLLOVERRIDES"] = ";".join(dll_overrides)
+        without_menu_builder(env)
 
         # Always prefer the Wine build that owns the prefix, on every distro.
         # Running winetricks under a *second* Wine build lets two wineservers
@@ -7591,6 +7610,7 @@ class AffinityInstallerGUI(QMainWindow):
             # being updated" window is a stray one over it. Builds from
             # 11.21-r4 / 11.20-r6 honor this; older ones ignore it.
             env.setdefault("WINEBOOT_HIDE_DIALOG", "1")
+            without_menu_builder(env)
 
             # Check if this is a sudo command
             is_sudo = (
@@ -7884,6 +7904,7 @@ class AffinityInstallerGUI(QMainWindow):
             # being updated" window is a stray one over it. Builds from
             # 11.21-r4 / 11.20-r6 honor this; older ones ignore it.
             env.setdefault("WINEBOOT_HIDE_DIALOG", "1")
+            without_menu_builder(env)
 
             # Unset SUDO_ASKPASS if this is a sudo command
             is_sudo = (
@@ -8254,11 +8275,7 @@ class AffinityInstallerGUI(QMainWindow):
         # Set Windows 11 before installing Affinity
         # (clear leftovers first: a wedged process would make winecfg queue)
         self.stop_prefix_wine_processes(env, reason="launching an installer")
-        if not self.manages_host_entries():
-            env = dict(env)
-            overrides = env.get("WINEDLLOVERRIDES", "")
-            env["WINEDLLOVERRIDES"] = ";".join(
-                x for x in (overrides, "winemenubuilder.exe=d") if x)
+        env = without_menu_builder(dict(env))
         if is_affinity_v3 or is_affinity_v2:
             self.log(
                 "Setting Windows version to 11 before Affinity installation...", "info"
@@ -8486,6 +8503,7 @@ class AffinityInstallerGUI(QMainWindow):
             # Set up environment for non-interactive operation
             if env is None:
                 env = os.environ.copy()
+            without_menu_builder(env)
 
             # Force non-interactive mode for various tools
             env["DEBIAN_FRONTEND"] = "noninteractive"
@@ -20446,8 +20464,8 @@ Would you like to continue with {distro_name} anyway?"""
         up a second prefix took the menu entry, document double-click and the
         Canva sign-in away from the prefix being worked in. A caller that keeps
         its own entries -- the prefix manager -- overrides this to say so, and
-        then none of them are written or removed here, and Wine's menu builder
-        is kept from adding entries while Affinity's installer runs."""
+        then none of them are written or removed here. Wine's menu builder is
+        off for every install, hosted or not (without_menu_builder)."""
         return True
 
     def _entry_serves_this_prefix(self, entry):
