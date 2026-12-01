@@ -351,6 +351,55 @@ def kept_installers():
     return out
 
 
+AFFINITY_DOWNLOAD_URL = "https://downloads.affinity.studio/Affinity%20x64.exe"
+
+
+def _fetch_range(url, start, end, timeout=20):
+    """(bytes, total size) of url[start:end+1], by a ranged request."""
+    req = urllib.request.Request(url, headers={
+        "Range": f"bytes={start}-{end}", "User-Agent": "AffinityLinuxInstaller"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        if r.status != 206:
+            raise ValueError(f"no ranged answer ({r.status})")
+        total = int(r.headers.get("Content-Range", "").rsplit("/", 1)[-1])
+        return r.read(end - start + 1), total
+
+
+def kept_installer_matching(url=AFFINITY_DOWNLOAD_URL, kept=None, fetch=_fetch_range):
+    """(version, path) of a kept installer that is the file url serves now,
+    or None.
+
+    downloads.affinity.studio always serves the current release under one
+    name, so "download" fetched 973 MB that was often already in
+    kept_installers_dir(). The two are the same file when the size matches and
+    so do the first 64 KiB and the last 256 KiB: the end of the file is its
+    signature, which differs between any two builds. That costs two small
+    ranged requests. Anything uncertain -- no ranged answer, no connection, a
+    file that cannot be read -- answers None, and the download goes ahead."""
+    head_len, tail_len = 64 * 1024, 256 * 1024
+    try:
+        candidates = kept_installers() if kept is None else kept
+        if not candidates:
+            return None
+        head, total = fetch(url, 0, head_len - 1)
+        tail = None
+        for version, path, _ in candidates:
+            path = Path(path)
+            if path.stat().st_size != total or total <= head_len + tail_len:
+                continue
+            with open(path, "rb") as f:
+                if f.read(head_len) != head:
+                    continue
+                if tail is None:
+                    tail, _ = fetch(url, total - tail_len, total - 1)
+                f.seek(total - tail_len)
+                if f.read(tail_len) == tail:
+                    return version, path
+    except Exception:
+        return None
+    return None
+
+
 # The system wine package is not what runs Affinity -- each prefix has its own
 # Wine build -- but that build links against system libraries (GnuTLS,
 # FreeType, fontconfig, the Vulkan loader, X11/Wayland, audio, CUPS), and the
@@ -678,6 +727,33 @@ def host_tool(cmd, log):
     return r.returncode == 0
 
 
+DOLPHIN_PREVIEW_ID = "affinity-on-linux"     # KIO's id: the .thumbnailer's name
+
+
+def dolphin_previews_hint(config_home=None):
+    """What to tell a Dolphin user whose previews will skip Affinity files, or None.
+
+    Dolphin turns a new thumbnailer on by itself only until its preview
+    settings have been saved once. After that, dolphinrc holds the list of
+    enabled ones, and a thumbnailer installed later stays off until ticked.
+    KIO names ours after the first document type it covers: "Affinity File"."""
+    base = config_home or os.environ.get("XDG_CONFIG_HOME", "").strip() \
+        or os.path.join(Path.home(), ".config")
+    try:
+        text = (Path(base) / "dolphinrc").read_text(errors="replace")
+    except OSError:
+        return None
+    section = re.search(r"^\[PreviewSettings\]\s*$(.*?)(?=^\[|\Z)", text, re.M | re.S)
+    plugins = section and re.search(r"^Plugins=(.*)$", section.group(1), re.M)
+    if not plugins:
+        return None
+    if DOLPHIN_PREVIEW_ID in [p.strip() for p in plugins.group(1).split(",")]:
+        return None
+    return ("Dolphin will not show Affinity thumbnails until you turn them on: "
+            "Configure Dolphin > Interface > Previews, tick \"Affinity File\", "
+            "then close every Dolphin window and open it again.")
+
+
 def install_document_definitions(log):
     """Teach the desktop what .af/.afphoto/.afdesign/.afpub files are, and
     how to make thumbnails of them. True when the MIME database was rebuilt.
@@ -760,6 +836,9 @@ def install_document_definitions(log):
         return False
 
     log("Affinity document types and thumbnails installed", "info")
+    hint = dolphin_previews_hint()
+    if hint:
+        log(hint, "warning")
     return host_tool(["update-mime-database", str(share / "mime")], log)
 
 
@@ -11381,7 +11460,7 @@ class AffinityInstallerGUI(QMainWindow):
                     "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 )
 
-                download_url = "https://downloads.affinity.studio/Affinity%20x64.exe"
+                download_url = AFFINITY_DOWNLOAD_URL
                 # Download to .AffinityLinux/Installer/ directory
                 download_dir = Path(self.directory) / "Installer"
                 download_dir.mkdir(parents=True, exist_ok=True)
@@ -11459,11 +11538,35 @@ class AffinityInstallerGUI(QMainWindow):
         except OSError as e:
             self.log(f"Could not keep the installer: {e}", "warning")
 
+    def _copy_kept_installer_if_current(self, download_url, dest):
+        """Put a kept installer at dest instead of downloading, when it is the
+        very file the download would fetch. True if it did."""
+        match = kept_installer_matching(download_url)
+        if match is None:
+            return False
+        version, kept = match
+        self.log(
+            f"The installer Serif serves now is the Affinity {version} one kept "
+            f"from an earlier install, so it is used instead of downloading "
+            f"{Path(kept).stat().st_size / 1e6:.0f} MB again: {kept}", "info")
+        try:
+            tmp = Path(dest).with_name(Path(dest).name + ".part")
+            Path(dest).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(kept, tmp)
+            tmp.replace(dest)
+        except OSError as e:
+            self.log(f"Could not copy it ({e}); downloading instead", "warning")
+            return False
+        return True
+
     def _download_then_install(
         self, app_code, display_name, download_url, installer_path_str
     ):
         """Download installer then run installation (runs in background)."""
         try:
+            if self._copy_kept_installer_if_current(download_url, installer_path_str):
+                self._run_installation_entry(app_code, installer_path_str, start=0.2)
+                return
             self.log(f"Downloading from: {download_url}", "info")
             with self.progress_span(0.0, 0.2, detail=True):
                 downloaded = self.download_file(
@@ -21103,13 +21206,14 @@ Would you like to continue with {distro_name} anyway?"""
 
     def _download_affinity_installer_thread(self, save_path_obj: Path):
         """Worker: Download Affinity installer and end operation."""
-        download_url = "https://downloads.affinity.studio/Affinity%20x64.exe"
-        self.log(f"Downloading from: {download_url}", "info")
+        download_url = AFFINITY_DOWNLOAD_URL
         self.log(f"Saving to: {save_path_obj}", "info")
         try:
-            if self.download_file(
-                download_url, str(save_path_obj), "Affinity installer"
-            ):
+            got = self._copy_kept_installer_if_current(download_url, str(save_path_obj))
+            if not got:
+                self.log(f"Downloading from: {download_url}", "info")
+                got = self.download_file(download_url, str(save_path_obj), "Affinity installer")
+            if got:
                 self.log(f"\n✓ Download completed successfully!", "success")
                 self.log(f"Installer saved to: {save_path_obj}", "success")
                 self.show_message(

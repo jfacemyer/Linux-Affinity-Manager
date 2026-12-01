@@ -1606,3 +1606,50 @@ def test_download_does_not_retry_other_errors(ali, monkeypatch):
     with pytest.raises(urllib.error.HTTPError):
         ali._open_download("https://example.invalid/missing")
     assert len(calls) == 1
+
+
+# --------------------------------------------------------------------------- #
+# a kept installer instead of a download
+# --------------------------------------------------------------------------- #
+
+
+def _served(data):
+    """A stand-in for downloads.affinity.studio's ranged answers."""
+    calls = []
+
+    def fetch(url, start, end):
+        calls.append((start, end))
+        return data[start:end + 1], len(data)
+    return fetch, calls
+
+
+def _kept(tmp_path, version, data):
+    path = tmp_path / f"Affinity-x64-{version}.exe"
+    path.write_bytes(data)
+    return (version, path, 0)
+
+
+def test_the_kept_installer_serif_still_serves_is_used(ali, tmp_path):
+    current = os.urandom(600 * 1024)
+    older = os.urandom(500 * 1024)
+    fetch, calls = _served(current)
+    kept = [_kept(tmp_path, "3.3.3.5004", current), _kept(tmp_path, "3.3.1.4940", older)]
+    assert ali.kept_installer_matching(kept=kept, fetch=fetch) == ("3.3.3.5004", kept[0][1])
+    assert len(calls) == 2, "two small ranged reads, not a download"
+
+
+def test_a_same_sized_build_with_another_signature_is_not_used(ali, tmp_path):
+    """Same size, same start: the end of the file is its signature."""
+    current = os.urandom(600 * 1024)
+    other = current[:-100] + os.urandom(100)
+    fetch, _ = _served(current)
+    assert ali.kept_installer_matching(kept=[_kept(tmp_path, "3.3.3.5003", other)],
+                                       fetch=fetch) is None
+
+
+def test_no_connection_means_downloading_as_before(ali, tmp_path):
+    def offline(url, start, end):
+        raise OSError("no network")
+    kept = [_kept(tmp_path, "3.3.3.5004", os.urandom(600 * 1024))]
+    assert ali.kept_installer_matching(kept=kept, fetch=offline) is None
+    assert ali.kept_installer_matching(kept=[], fetch=offline) is None

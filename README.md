@@ -39,6 +39,7 @@ One run of **One-Click Full Setup** gives you a working Affinity:
 - **Help** works: the WebView2 runtime is installed with Affinity.
 - **The Affinity on Linux fixes**, for fixes inside Affinity that Wine cannot make: the color picker, the Leading dropdown, the sub-tool panel's columns, crashes at startup.
 - **Your desktop**: an Affinity entry in the application menu, a desktop icon, **double-clicking an Affinity document** in your file manager opens it in Affinity, and the Canva sign-in completes in the browser.
+- **Thumbnails of Affinity documents** in Dolphin, Nautilus, Nemo, Caja and Thunar, from the preview Affinity saves in every file. In Dolphin, if you have ever changed its preview settings, turn them on once: Configure Dolphin > Interface > Previews, tick **Affinity File**, then close every Dolphin window and open it again. The installer says so when it applies to you.
 - **Checks at the end** of the install: font registrations and the renderer setting are verified and repaired.
 
 Afterwards, the same window updates or switches the Wine build without touching your settings, repairs the document handler and the Canva sign-in, and opens Wine's own tools.

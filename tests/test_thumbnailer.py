@@ -127,3 +127,20 @@ def test_a_hosted_install_writes_the_types_but_not_the_defaults(ali, monkeypatch
     assert calls == ["types"]
     ali.AffinityInstallerGUI.create_desktop_entry(Hosted(), "Add")
     assert calls == ["types", "types"]
+
+
+@pytest.mark.parametrize("dolphinrc, hinted", [
+    (None, False),                                                     # no Dolphin
+    ("[General]\nShowFullPath=true\n", False),                         # never saved previews
+    ("[PreviewSettings]\nPlugins=imagethumbnail,jpegthumbnail\n\n[Search]\nX=1\n", True),
+    ("[PreviewSettings]\nPlugins=imagethumbnail,affinity-on-linux\n", False),
+    ("[Other]\nPlugins=imagethumbnail\n", False),                     # another section's key
+])
+def test_dolphin_users_with_a_saved_preview_list_are_told_what_to_tick(
+        ali, tmp_path, dolphinrc, hinted):
+    if dolphinrc is not None:
+        (tmp_path / "dolphinrc").write_text(dolphinrc)
+    hint = ali.dolphin_previews_hint(str(tmp_path))
+    assert bool(hint) == hinted
+    if hint:
+        assert '"Affinity File"' in hint

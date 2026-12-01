@@ -3,7 +3,8 @@
 ## [2026-11-23] - The Affinity on Linux fixes
 
 ### Added
-- **Thumbnails of Affinity documents in your file manager.** Dolphin, Nautilus, Nemo, Caja and Thunar show the preview Affinity saves in every .af, .afdesign, .afphoto and .afpub file, instead of a generic icon. Every install sets this up, including one made through the manager, and so does making a prefix the Default.
+- **Thumbnails of Affinity documents in your file manager.** Dolphin, Nautilus, Nemo, Caja and Thunar show the preview Affinity saves in every .af, .afdesign, .afphoto and .afpub file, instead of a generic icon. Every install sets this up, including one made through the manager, and so does making a prefix the Default. If you have ever changed Dolphin's preview settings, tick **Affinity File** under Configure Dolphin > Interface > Previews; the installer says so when that applies.
+- **No second download of an installer you already have.** Downloading Affinity first checks whether Serif's current installer is one an earlier install kept, and uses that copy instead of fetching 973 MB again.
 
 ### Changed
 - **AffinityPluginLoader and WineFix are replaced by the Affinity on Linux fixes**, our own continuation of Noah Curoe's work, from [AffinityOnLinuxLoader](https://github.com/jfacemyer/AffinityOnLinuxLoader) and pinned by SHA-256. Installing it keeps your WineFix settings and removes AffinityPluginLoader, AffinityHook.exe included. The fixes appear in Affinity's Preferences as "Affinity on Linux fixes".
