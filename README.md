@@ -62,6 +62,13 @@ prefix. That prefix is the **Default**. **Make Default** moves all three to the
 selected prefix in one step, and shows what will change first. Installs made in
 the manager leave the Default alone until you choose.
 
+Making a Default also teaches your desktop the Affinity document types and
+installs a thumbnailer, so file managers show each document's own preview. In
+Dolphin, if you have ever changed its preview settings, turn it on once:
+Configure Dolphin > Interface > Previews, tick **Affinity File**, then close
+every Dolphin window and open it again. The manager says so when it applies to
+you.
+
 **Add to menu** gives any prefix a menu entry of its own, named after it, so you
 can start test copies from the menu too. Double-clicked documents still open in
 the Default.
