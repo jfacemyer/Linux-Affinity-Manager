@@ -2,6 +2,9 @@
 
 ## [2026-11-23] - The Affinity on Linux fixes
 
+### Added
+- **Thumbnails of Affinity documents in your file manager.** Dolphin, Nautilus, Nemo, Caja and Thunar show the preview Affinity saves in every .af, .afdesign, .afphoto and .afpub file, instead of a generic icon. Every install sets this up, including one made through the manager, and so does making a prefix the Default.
+
 ### Changed
 - **AffinityPluginLoader and WineFix are replaced by the Affinity on Linux fixes**, our own continuation of Noah Curoe's work, from [AffinityOnLinuxLoader](https://github.com/jfacemyer/AffinityOnLinuxLoader) and pinned by SHA-256. Installing it keeps your WineFix settings and removes AffinityPluginLoader, AffinityHook.exe included. The fixes appear in Affinity's Preferences as "Affinity on Linux fixes".
 - **`affinity-on-linux.exe` loads the fixes itself**, so there is one launcher instead of two. A document whose path has a space now opens directly on a cold start, without waiting for the window first.

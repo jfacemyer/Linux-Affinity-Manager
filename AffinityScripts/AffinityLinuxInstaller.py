@@ -534,6 +534,10 @@ def source_raw_url(path):
     return f"{repo}/raw/branch/{branch}/{path}"
 
 
+# The file-manager thumbnailer for Affinity documents, installed from mime/
+# into ~/.local/share/thumbnailers -- see install_document_definitions().
+THUMBNAILER_NAME = "affinity-on-linux.thumbnailer"
+
 # The handler this installer is meant to install, by content. The piped install
 # fetches it over the network from a branch that can be older than this file,
 # and "it starts with MZ and is over 4KB" does not tell those apart.
@@ -652,6 +656,111 @@ def override_installer_file():
         return None
     path = Path(value).expanduser()
     return str(path) if path.is_file() else None
+
+
+# ── Affinity document types and thumbnails ────────────────────────────────────
+
+def host_tool(cmd, log):
+    """Run a desktop database tool and say so if it failed.
+
+    Every one of these once ran with check=False and capture_output=True
+    and nothing read either, so the success line after them was printed
+    whatever happened -- including when the MIME database had not been
+    rebuilt and nothing was actually associated."""
+    r = subprocess.run(cmd, check=False, capture_output=True)
+    if r.returncode != 0:
+        err = (r.stderr or b"").decode("utf-8", "replace").strip()
+        log(
+            f"{cmd[0]} exited {r.returncode}"
+            + (f": {err.splitlines()[-1]}" if err else ""),
+            "warning",
+        )
+    return r.returncode == 0
+
+
+def install_document_definitions(log):
+    """Teach the desktop what .af/.afphoto/.afdesign/.afpub files are, and
+    how to make thumbnails of them. True when the MIME database was rebuilt.
+
+    Both are global identities rather than a choice: application/afphoto
+    means the same thing whichever prefix opens it, and the thumbnail
+    comes from the document itself, with no Wine and no prefix involved.
+    So every install writes them, including one hosted by the prefix
+    manager, which keeps the menu entries and default handlers for itself.
+    Without the definitions a file manager does not recognise an Affinity
+    document at all: no type, no thumbnail, and a default handler set for
+    application/af has nothing to apply to.
+
+    Thumbnails use the freedesktop thumbnailer format, which Dolphin,
+    Nautilus, Nemo, Caja and Thunar all read. The whole thumbnailer is the
+    one Exec= line in mime/affinity-on-linux.thumbnailer: it copies out the
+    preview PNG every Affinity document stores after a "Thmb" tag. It is
+    inline, not a script beside it, because GNOME runs thumbnailers in a
+    bubblewrap sandbox that shows them only /usr and the file being read;
+    a helper in the home directory would not exist in there."""
+    names = [
+        "x-wine-extension-af.xml",
+        "x-wine-extension-afphoto.xml",
+        "x-wine-extension-afdesign.xml",
+        "x-wine-extension-afpub.xml",
+        THUMBNAILER_NAME,
+    ]
+    # From the source branch -- see install_file_manager_handler().
+    raw_base = source_raw_url("mime/")
+    share = Path.home() / ".local" / "share"
+
+    try:
+        mime_dir = share / "mime" / "packages"
+        mime_dir.mkdir(parents=True, exist_ok=True)
+        thumbnailers = share / "thumbnailers"
+        thumbnailers.mkdir(parents=True, exist_ok=True)
+
+        # Same fast path as the icons: use the checkout when the installer
+        # was run from one, and download when it was piped into python3.
+        local_mime_dir = None
+        root = checkout_root()
+        if root:
+            candidate = root / "mime"
+            if candidate.is_dir():
+                local_mime_dir = candidate
+
+        for name in names:
+            # Install under a name winemenubuilder will never generate. It
+            # writes x-wine-extension-<ext>.xml into this very directory for
+            # every association a prefix registers -- this machine already has
+            # x-wine-extension-crd.xml and x-wine-extension-application.xml --
+            # so sharing the scheme means one of us silently overwrites the
+            # other's file. The MIME type inside is what matters; the filename
+            # only has to be ours.
+            if name == THUMBNAILER_NAME:
+                dest = thumbnailers / name
+            else:
+                dest = mime_dir / f"affinity-{name}"
+            part = dest.with_name(dest.name + ".part")
+            if local_mime_dir and (local_mime_dir / name).exists():
+                shutil.copy2(local_mime_dir / name, part)
+            else:
+                with urllib.request.urlopen(raw_base + name, timeout=60) as r, \
+                     open(part, "wb") as f:
+                    shutil.copyfileobj(r, f)
+            if part.stat().st_size == 0:
+                part.unlink()
+                raise RuntimeError(f"{name} downloaded empty")
+            os.replace(str(part), str(dest))
+            if name == THUMBNAILER_NAME:
+                continue
+            # A copy this installer wrote under the old colliding name is
+            # now a duplicate declaring the same type; drop it so the two
+            # cannot disagree after an edit.
+            old_style = mime_dir / name
+            if old_style.exists() and old_style.read_bytes() == dest.read_bytes():
+                old_style.unlink()
+    except Exception as e:
+        log(f"Could not install the Affinity document types: {e}", "warning")
+        return False
+
+    log("Affinity document types and thumbnails installed", "info")
+    return host_tool(["update-mime-database", str(share / "mime")], log)
 
 
 # ── Font registrations ─────────────────────────────────────────────────────────
@@ -20364,6 +20473,9 @@ Would you like to continue with {distro_name} anyway?"""
         """Create desktop entry for application"""
         if not self.manages_host_entries():
             self.log("Menu entries for this prefix are kept by the manager, not written here", "info")
+            # The document types and thumbnails are not the manager's: they
+            # are the same for every prefix.
+            self.install_document_definitions()
             return
         if app_name == "Add" and self.snapshot_launcher_applies():
             snapshot_script = self.get_ubuntu_snapshot_launcher_script(require_exists=False)
@@ -20792,6 +20904,13 @@ Would you like to continue with {distro_name} anyway?"""
                 "warning",
             )
 
+    def _host_tool(self, cmd):
+        return host_tool(cmd, self.log)
+
+    def install_document_definitions(self):
+        """See the module-level install_document_definitions()."""
+        return install_document_definitions(self.log)
+
     def register_document_types(self):
         """Teach the desktop what .af/.afphoto/.afdesign/.afpub files are, and make
         Affinity the default for them.
@@ -20802,75 +20921,12 @@ Would you like to continue with {distro_name} anyway?"""
         desktop databases have been rebuilt. KDE additionally caches this in
         ksycoca, so without kbuildsycoca the old association keeps being used and
         it looks like nothing changed."""
+        mime_ok = self.install_document_definitions()
         if not self.manages_host_entries():
             return
-        mime_names = [
-            "x-wine-extension-af.xml",
-            "x-wine-extension-afphoto.xml",
-            "x-wine-extension-afdesign.xml",
-            "x-wine-extension-afpub.xml",
-        ]
-        # From the source branch -- see install_file_manager_handler().
-        raw_base = source_raw_url("mime/")
 
         try:
-            mime_dir = Path.home() / ".local" / "share" / "mime" / "packages"
-            mime_dir.mkdir(parents=True, exist_ok=True)
-
-            # Same fast path as the icons: use the checkout when the installer
-            # was run from one, and download when it was piped into python3.
-            local_mime_dir = None
-            root = checkout_root()
-            if root:
-                candidate = root / "mime"
-                if candidate.is_dir():
-                    local_mime_dir = candidate
-
-            # Install under a name winemenubuilder will never generate. It
-            # writes x-wine-extension-<ext>.xml into this very directory for
-            # every association a prefix registers -- this machine already has
-            # x-wine-extension-crd.xml and x-wine-extension-application.xml --
-            # so sharing the scheme means one of us silently overwrites the
-            # other's file. The MIME type inside is what matters; the filename
-            # only has to be ours.
-            for name in mime_names:
-                dest = mime_dir / f"affinity-{name}"
-                part = dest.with_name(dest.name + ".part")
-                if local_mime_dir and (local_mime_dir / name).exists():
-                    shutil.copy2(local_mime_dir / name, part)
-                else:
-                    with urllib.request.urlopen(raw_base + name, timeout=60) as r, \
-                         open(part, "wb") as f:
-                        shutil.copyfileobj(r, f)
-                if part.stat().st_size == 0:
-                    part.unlink()
-                    raise RuntimeError(f"{name} downloaded empty")
-                os.replace(str(part), str(dest))
-                # A copy this installer wrote under the old colliding name is
-                # now a duplicate declaring the same type; drop it so the two
-                # cannot disagree after an edit.
-                old_style = mime_dir / name
-                if old_style.exists() and old_style.read_bytes() == dest.read_bytes():
-                    old_style.unlink()
-
-            # Look at what these say. Every one of them ran with check=False and
-            # capture_output=True and nothing read either, so the success line
-            # below was printed whatever happened -- including when the MIME
-            # database had not been rebuilt and nothing was actually associated.
-            def tool(cmd):
-                r = subprocess.run(cmd, check=False, capture_output=True)
-                if r.returncode != 0:
-                    err = (r.stderr or b"").decode("utf-8", "replace").strip()
-                    self.log(
-                        f"{cmd[0]} exited {r.returncode}"
-                        + (f": {err.splitlines()[-1]}" if err else ""),
-                        "warning",
-                    )
-                return r.returncode == 0
-
-            mime_ok = tool(
-                ["update-mime-database", str(Path.home() / ".local" / "share" / "mime")]
-            )
+            tool = self._host_tool
             tool(
                 [
                     "update-desktop-database",
