@@ -116,6 +116,18 @@ _SUPPLEMENT = {
             border: 1px solid #2E1F47; border-radius: 6px; padding: 7px; }
         QCheckBox { color: #E6E0EE; }
         QLabel#cautionText { color: #F5A623; }
+        QComboBox { background-color: #1A1128; color: #E6E0EE;
+            border: 1px solid #3a2a5e; border-radius: 6px; padding: 6px 10px; }
+        QComboBox:hover { border-color: #5a4a8e; }
+        QComboBox:disabled { color: #6A5E7C; }
+        QComboBox::drop-down { border: 0; width: 22px; }
+        QComboBox { combobox-popup: 0; }
+        QComboBox QAbstractItemView { background-color: #0A0614; color: #E6E0EE;
+            border: 1px solid #5a4a8e; border-radius: 4px; padding: 4px;
+            outline: 0; selection-background-color: #8FDDF7; selection-color: #0A0614; }
+        QComboBox QAbstractItemView::item { min-height: 26px; padding: 0 8px; }
+        QComboBox QAbstractItemView::item:hover,
+        QComboBox QAbstractItemView::item:selected { background-color: #8FDDF7; color: #0A0614; }
         QPushButton#actionButton[class="primary"]:disabled {
             background-color: #241736; color: #6A5E7C;
             border: 1px solid #2E1F47; }
@@ -138,6 +150,18 @@ _SUPPLEMENT = {
         QLineEdit { background-color: #1a1a1a; color: #e6e6e6;
             border: 1px solid #3c3c3c; border-radius: 6px; padding: 7px; }
         QLabel#cautionText { color: #E8B339; }
+        QComboBox { background-color: #262626; color: #e6e6e6;
+            border: 1px solid #3c3c3c; border-radius: 6px; padding: 6px 10px; }
+        QComboBox:hover { border-color: #5a5a5a; }
+        QComboBox:disabled { color: #777777; }
+        QComboBox::drop-down { border: 0; width: 22px; }
+        QComboBox { combobox-popup: 0; }
+        QComboBox QAbstractItemView { background-color: #0f0f0f; color: #e6e6e6;
+            border: 1px solid #555555; border-radius: 4px; padding: 4px;
+            outline: 0; selection-background-color: #8CC8F2; selection-color: #0f0f0f; }
+        QComboBox QAbstractItemView::item { min-height: 26px; padding: 0 8px; }
+        QComboBox QAbstractItemView::item:hover,
+        QComboBox QAbstractItemView::item:selected { background-color: #8CC8F2; color: #0f0f0f; }
         QPushButton#actionButton[class="primary"]:disabled {
             background-color: #2a2a2a; color: #777;
             border: 1px solid #3a3a3a; }
@@ -160,6 +184,18 @@ _SUPPLEMENT = {
         QLineEdit { background-color: #ffffff; color: #1c1c1c;
             border: 1px solid #c8c8c8; border-radius: 6px; padding: 7px; }
         QLabel#cautionText { color: #8A5A00; }
+        QComboBox { background-color: #ffffff; color: #1c1c1c;
+            border: 1px solid #c8c8c8; border-radius: 6px; padding: 6px 10px; }
+        QComboBox:hover { border-color: #9a9a9a; }
+        QComboBox:disabled { color: #9a9a9a; }
+        QComboBox::drop-down { border: 0; width: 22px; }
+        QComboBox { combobox-popup: 0; }
+        QComboBox QAbstractItemView { background-color: #e4e6ec; color: #1c1c1c;
+            border: 1px solid #a8acb8; border-radius: 4px; padding: 4px;
+            outline: 0; selection-background-color: #a9d2f5; selection-color: #10243a; }
+        QComboBox QAbstractItemView::item { min-height: 26px; padding: 0 8px; }
+        QComboBox QAbstractItemView::item:hover,
+        QComboBox QAbstractItemView::item:selected { background-color: #a9d2f5; color: #10243a; }
         QPushButton#actionButton[class="primary"]:disabled {
             background-color: #e8e8e8; color: #9a9a9a;
             border: 1px solid #d0d0d0; }
@@ -211,19 +247,41 @@ _CHECK_SVG = (
 
 
 def _check_image() -> str:
+    return _cached_svg("check.svg", _CHECK_SVG)
+
+
+# The dropdown arrow. Styling a QComboBox's border takes Fusion's arrow away
+# with it, which left the dropdowns looking like text fields; drawn here in
+# each theme's text colour, from the cache like the tick.
+_ARROW_COLOURS = {"mattscreative": "#E6E0EE", "dark": "#e6e6e6", "light": "#1c1c1c"}
+
+
+def _arrow_rules(theme: str) -> str:
+    colour = _ARROW_COLOURS.get(theme, "#E6E0EE")
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" '
+           'viewBox="0 0 12 12"><path d="M2.5 4.5l3.5 3.5 3.5-3.5" fill="none" '
+           f'stroke="{colour}" stroke-width="1.8" stroke-linecap="round" '
+           'stroke-linejoin="round"/></svg>')
+    image = _cached_svg(f"arrow-{theme}.svg", svg)
+    if not image:
+        return ""
+    return f'\nQComboBox::down-arrow {{ image: url("{image}"); width: 12px; height: 12px; }}\n'
+
+
+def _cached_svg(name: str, svg: str) -> str:
     try:
         base = os.environ.get("XDG_CACHE_HOME", "").strip() or \
             os.path.join(os.path.expanduser("~"), ".cache")
-        path = os.path.join(base, "AffinityOnLinux", "manager-ui", "check.svg")
+        path = os.path.join(base, "AffinityOnLinux", "manager-ui", name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         try:
             with open(path) as f:
                 current = f.read()
         except OSError:
             current = ""
-        if current != _CHECK_SVG:
+        if current != svg:
             with open(path, "w") as f:
-                f.write(_CHECK_SVG)
+                f.write(svg)
         return path
     except OSError:
         return ""
@@ -271,7 +329,7 @@ def stylesheet(theme: str | None = None) -> str:
     if theme not in _stylesheet_cache:
         base = _installer_stylesheet(theme) or FALLBACK_STYLESHEET
         _stylesheet_cache[theme] = (base + _SUPPLEMENT.get(theme, "") + _COMMON
-                                    + _checkbox_rules())
+                                    + _checkbox_rules() + _arrow_rules(theme))
     return _stylesheet_cache[theme]
 
 
