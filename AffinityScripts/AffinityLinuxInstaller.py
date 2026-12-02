@@ -157,7 +157,7 @@ try:
         QLineEdit,
         QSizePolicy,
     )
-    from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QTimer, QEvent
+    from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QTimer, QEvent, QObject
     from PyQt6.QtGui import (
         QFont,
         QFontMetrics,
@@ -218,7 +218,7 @@ except ImportError:
                 QLineEdit,
                 QSizePolicy,
             )
-            from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QTimer, QEvent
+            from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QTimer, QEvent, QObject
             from PyQt6.QtGui import (
                 QFont,
                 QFontMetrics,
@@ -601,6 +601,48 @@ def without_menu_builder(env):
         env["WINEDLLOVERRIDES"] = ";".join(
             x for x in (overrides, "winemenubuilder.exe=d") if x)
     return env
+
+
+class KeyGuard(QObject):
+    """New dialogs ignore the keyboard for their first moment.
+
+    A question that appears by itself -- "Install Affinity now?" at the end of
+    a setup that ran for minutes -- takes the keyboard from whatever the user
+    was typing in, and his next keystroke answers it: Enter or Space presses
+    the default button, a letter its mnemonic, Escape cancels. So for
+    KEY_GUARD_SECONDS after a dialog is shown, key presses and shortcuts aimed
+    at it are dropped. The mouse is not held back: a click is deliberate.
+    The manager installs the same guard for the dialogs of a hosted install."""
+
+    _KEYS = (QEvent.Type.KeyPress, QEvent.Type.KeyRelease,
+             QEvent.Type.ShortcutOverride, QEvent.Type.Shortcut)
+
+    def __init__(self, seconds=None, parent=None):
+        super().__init__(parent)
+        self.seconds = KEY_GUARD_SECONDS if seconds is None else seconds
+
+    def eventFilter(self, obj, event):  # noqa: N802 -- Qt's name
+        kind = event.type()
+        if kind == QEvent.Type.Show and isinstance(obj, QDialog):
+            obj.setProperty("keyguardUntil", time.monotonic() + self.seconds)
+        elif kind in self._KEYS and isinstance(obj, QWidget):
+            until = obj.window().property("keyguardUntil")
+            if until is not None and time.monotonic() < until:
+                return True
+        return False
+
+
+KEY_GUARD_SECONDS = 1.5
+
+
+def install_key_guard(app):
+    """Guard every dialog of the application; once is enough."""
+    guard = getattr(app, "_affinity_key_guard", None)
+    if guard is None:
+        guard = KeyGuard(parent=app)
+        app.installEventFilter(guard)
+        app._affinity_key_guard = guard
+    return guard
 
 
 THUMBNAILER_NAME = "affinity-on-linux.thumbnailer"
@@ -11249,6 +11291,19 @@ class AffinityInstallerGUI(QMainWindow):
                 if checked_id >= 0 and checked_id in radio_buttons:
                     app_code = radio_buttons[checked_id]
                     self.install_application_signal.emit(app_code)
+                    return
+            self.log(self.AFFINITY_NOT_INSTALLED
+                     + "no application was chosen to install.", "warning")
+        else:
+            self.log(self.AFFINITY_NOT_INSTALLED
+                     + "the answer to \"Install Affinity now?\" was No.", "warning")
+
+    # Said when the offer at the end of a setup is turned down. Without it the
+    # log ended on the status list and the window said "Ready", so a question
+    # answered by a stray keystroke left no trace of having been asked.
+    AFFINITY_NOT_INSTALLED = (
+        "Affinity was not installed. The prefix is ready for it: use the "
+        "Affinity (Unified) button to install it. Not installed because ")
 
     def install_application(self, app_code):
         """Install an Affinity application - asks user if they want to download or provide their own exe"""
@@ -23769,6 +23824,7 @@ def main():
 
     app_init_start = time_module.time()
     app = QApplication(sys.argv)
+    install_key_guard(app)
     app_init_time = time_module.time() - app_init_start
 
     window_init_start = time_module.time()

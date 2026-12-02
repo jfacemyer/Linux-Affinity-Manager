@@ -13,6 +13,7 @@
 - **Wine 11.22 installs [`11.22-r3`](https://github.com/jfacemyer/Affinity-Wine-Builder/releases/tag/11.22-r3)**, which has the first two fixes below.
 
 ### Fixed
+- **A keystroke can no longer answer a question you did not see.** For a second and a half after a dialog appears, the installer and the manager ignore the keyboard in it, so typing in another window when "Install Affinity now?" pops up no longer answers it. Clicks work at once. Turning that offer down is now written in the log, with how to install Affinity later.
 - **Signing in to Canva completes.** When the browser handed the sign-in back to Affinity, the launcher took the `affinity://` link for a file, found no such file and dropped it, so Affinity kept waiting. It now passes the link to the running Affinity, as Windows does, and keeps the sign-in code out of its log.
 - **Installing no longer leaves Wine's own menu entries behind.** Creating the prefix, installing .NET and WebView2, and Affinity's own installer each let Wine add launchers and file types of its own, among them a second `affinity://` handler and a second handler for .af files that ran the system's Wine. Wine's menu builder is now off for the whole install.
 - **Recent documents on the Welcome screen show thumbnails.** Images and other files that are not Affinity documents showed as black squares; PNG and JPEG files now show their picture, and other files their icon.
