@@ -71,6 +71,7 @@ from affinity_manager import (
     discover,
     hosted,
     installer,
+    keyguard,
     liveness,
     prefsseed,
     removal,
@@ -5616,6 +5617,9 @@ def _log_unhandled(kind, value, tb):
 def main():
     sys.excepthook = _log_unhandled
     app = QApplication(sys.argv)
+    # Before any dialog: a question that pops up while the user is typing
+    # elsewhere must not be answered by the next keystroke.
+    keyguard.install(app)
     # The stylesheet only -- ui.apply() also sets WA_StyledBackground, which is
     # a widget attribute and not one a QApplication accepts. This is here so the
     # conflict dialogs below, which appear before any window exists, are not
