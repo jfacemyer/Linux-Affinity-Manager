@@ -14937,6 +14937,28 @@ class AffinityInstallerGUI(QMainWindow):
         value = re.search(rf'^"\*?{re.escape(dll)}"="([^"]*)"', section.group(1), re.M)
         return value.group(1) if value else None
 
+    def disable_menu_builder(self, env):
+        """Turn Wine's menu builder off in the prefix's registry.
+
+        without_menu_builder() turns it off in the environment, but winetricks
+        replaces WINEDLLOVERRIDES outright for some of its installers
+        (`WINEDLLOVERRIDES=fusion=b` for .NET 4.0 and 4.8), and those then
+        write wine-extension-*.desktop entries again. A registry override
+        holds whatever the environment names, as long as the environment does
+        not name winemenubuilder itself."""
+        if self._user_reg_override("winemenubuilder.exe") == "":
+            return
+        wine = self.get_wine_path("wine")
+        success, _, stderr = self.run_command(
+            [str(wine), "reg", "add", "HKCU\\Software\\Wine\\DllOverrides",
+             "/v", "winemenubuilder.exe", "/d", "", "/f"],
+            check=False, env=env, capture=True)
+        if success:
+            self.log("Wine's menu builder turned off in the prefix", "info")
+        else:
+            self.log("Could not turn Wine's menu builder off in the prefix: "
+                     f"{stderr.strip() or 'unknown error'}", "warning")
+
     def setup_d3d12_overrides(self):
         """Set up DLL overrides for d3d12.dll and d3d12core.dll"""
         self.log("Setting up DLL overrides for d3d12...", "info")
@@ -16288,6 +16310,7 @@ Would you like to continue with {distro_name} anyway?"""
                 return update_component_progress
 
             prefix_temp_dir(self.directory)
+            self.disable_menu_builder(env)
             self.log("Installing Wine components (this may take several minutes)...", "info")
 
             # Clear out anything still holding the prefix (a wedged installer
@@ -23949,6 +23972,11 @@ def main():
 
     app_init_start = time_module.time()
     app = QApplication(sys.argv)
+    # The window's identity on the desktop. Left unset, Wayland is told
+    # "python3", and the task bar matches that to any menu entry claiming
+    # python3 (Vorta's does), showing that program's name and icon.
+    app.setApplicationName("Affinity Linux Installer")
+    app.setDesktopFileName("AffinityLinuxInstaller")
     install_key_guard(app)
     app_init_time = time_module.time() - app_init_start
 

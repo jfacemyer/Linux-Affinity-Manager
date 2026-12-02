@@ -53,6 +53,8 @@ HELPER_METHODS = (
     "_webview2_runtime_present",
     "_webview2_setup_processes",
     "_wait_for_webview2_setup",
+    "disable_menu_builder",
+    "_user_reg_override",
 )
 
 
@@ -423,6 +425,37 @@ def test_run_command_runs_wine_without_the_menu_builder(harness):
         env={"PATH": os.environ["PATH"], "WINEDLLOVERRIDES": "opencl=d"})
     assert ok is True
     assert out.strip() == "opencl=d;winemenubuilder.exe=d"
+
+
+def _record_commands(harness):
+    ran = []
+
+    def run_command(cmd, **_):
+        ran.append(cmd)
+        return True, "", ""
+
+    harness.run_command = run_command
+    harness.get_wine_path = lambda name: "/wine/bin/" + name
+    return ran
+
+
+def test_menu_builder_is_turned_off_in_the_registry(harness):
+    """winetricks replaces WINEDLLOVERRIDES for .NET (fusion=b), so the
+    environment alone let the menu builder write entries again."""
+    ran = _record_commands(harness)
+    harness.disable_menu_builder({})
+    assert ran == [["/wine/bin/wine", "reg", "add", "HKCU\\Software\\Wine\\DllOverrides",
+                    "/v", "winemenubuilder.exe", "/d", "", "/f"]]
+
+
+def test_menu_builder_already_off_starts_no_wine(harness):
+    (Path(harness.directory) / "user.reg").write_text(
+        "WINE REGISTRY Version 2\n\n"
+        "[Software\\\\Wine\\\\DllOverrides] 1796219663\n"
+        '"winemenubuilder.exe"=""\n\n')
+    ran = _record_commands(harness)
+    harness.disable_menu_builder({})
+    assert ran == []
 
 
 def test_run_command_deadline(harness):
