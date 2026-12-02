@@ -2112,7 +2112,7 @@ class AffinityInstallerGUI(QMainWindow):
         if label is None:
             return
         try:
-            text, step, _ = self.install_state()
+            text, step, method = self.install_state()
         except Exception as e:  # noqa: BLE001 -- a status line must not break the window
             label.setText(f"Could not tell what is installed: {e}")
             self.continue_btn.hide()
@@ -2123,10 +2123,34 @@ class AffinityInstallerGUI(QMainWindow):
         elif step:
             text += f" Next: {step}."
         label.setText(text)
+        self._show_header_state(text, step, method)
         self.continue_btn.setVisible(step is not None)
         self.continue_btn.setEnabled(step is not None and not busy)
         self.continue_btn.setToolTip(
             f"Pick up where the install stopped: {step}." if step else "")
+
+    # The header's dot and word, by the step that comes next. "Ready" meant
+    # only that Wine was there, and stood beside a prefix with no Affinity.
+    HEADER_STATES = {
+        None: ("Ready", "#4ec9b0"),
+        "one_click_setup": ("Not Ready", "#f48771"),
+        "install_winetricks_deps": ("Setup incomplete", "#dcdcaa"),
+        "_continue_install_affinity": ("Affinity not installed", "#dcdcaa"),
+        "install_aol_loader": ("Fixes not installed", "#dcdcaa"),
+    }
+
+    def _show_header_state(self, text, step, method):
+        dot = getattr(self, "system_status_label", None)
+        word = getattr(self, "status_text_label", None)
+        if dot is None or word is None:
+            return
+        name, color = self.HEADER_STATES.get(method, ("Setup incomplete", "#dcdcaa"))
+        word.setText(name)
+        dot.setStyleSheet(f"font-size: 12px; color: {color}; background-color: "
+                          "transparent; border: none; padding: 0px;")
+        tip = text + (f" Next: {step}." if step else "")
+        dot.setToolTip(tip)
+        word.setToolTip(tip)
 
     def continue_install(self):
         """Take the next step of the install, whatever stopped it."""

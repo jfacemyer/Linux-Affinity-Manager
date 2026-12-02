@@ -94,12 +94,16 @@ def test_continue_does_nothing_while_something_runs(gui):
     assert gui.calls == []
 
 
-def test_the_row_offers_continue_only_when_there_is_a_next_step(gui, tmp_path):
+def test_the_row_offers_continue_only_when_there_is_a_next_step(ali, gui, tmp_path):
     from PyQt6.QtWidgets import QApplication, QLabel, QPushButton
     app = QApplication.instance() or QApplication([])  # noqa: F841 -- kept alive
     gui.install_state_label, gui.continue_btn = QLabel(), QPushButton()
+    gui.system_status_label, gui.status_text_label = QLabel(), QLabel()
+    gui.HEADER_STATES = ali.AffinityInstallerGUI.HEADER_STATES
+    gui._show_header_state = types.MethodType(ali.AffinityInstallerGUI._show_header_state, gui)
     gui.show_install_state()
     assert "Next: set up Wine" in gui.install_state_label.text()
+    assert gui.status_text_label.text() == "Not Ready"
     assert not gui.continue_btn.isHidden() and gui.continue_btn.isEnabled()
 
     gui.operation_in_progress, gui.current_operation = True, "One-Click Full Setup"
@@ -111,4 +115,18 @@ def test_the_row_offers_continue_only_when_there_is_a_next_step(gui, tmp_path):
     wine(tmp_path), components(tmp_path), affinity(tmp_path, fixes=True)
     gui.show_install_state()
     assert gui.install_state_label.text() == "Affinity is installed and ready."
+    assert gui.status_text_label.text() == "Ready"
     assert gui.continue_btn.isHidden()
+
+
+def test_the_header_names_what_is_missing(ali, gui, tmp_path):
+    from PyQt6.QtWidgets import QApplication, QLabel, QPushButton
+    app = QApplication.instance() or QApplication([])  # noqa: F841 -- kept alive
+    gui.install_state_label, gui.continue_btn = QLabel(), QPushButton()
+    gui.system_status_label, gui.status_text_label = QLabel(), QLabel()
+    gui.HEADER_STATES = ali.AffinityInstallerGUI.HEADER_STATES
+    gui._show_header_state = types.MethodType(ali.AffinityInstallerGUI._show_header_state, gui)
+    wine(tmp_path), components(tmp_path)
+    gui.show_install_state()
+    assert gui.status_text_label.text() == "Affinity not installed"
+    assert "Next: install Affinity." in gui.status_text_label.toolTip()
