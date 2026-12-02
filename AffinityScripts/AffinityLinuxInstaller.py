@@ -685,8 +685,8 @@ VKD3D_PROTON_SHA256 = "b85ea8219b71093a3924913dd7aae6172333dc0c069983ed510816d67
 # like the Wine build: a tarball that is not this one is refused. Rebuild with
 # its build.sh (reproducible), republish under a new tag, and update the
 # version and the hash together.
-AOL_LOADER_VERSION = "1.0.1"
-AOL_LOADER_SHA256 = "455760aad2574fd6a4611e82182b879eb178f354506020af336ac6bca79ca751"
+AOL_LOADER_VERSION = "1.0.2"
+AOL_LOADER_SHA256 = "9d226a1b3f651a9a791d9cde3ba485c0d42df3aeda9c28c7a4b154addd7d7ea8"
 
 
 def aol_loader_url():
