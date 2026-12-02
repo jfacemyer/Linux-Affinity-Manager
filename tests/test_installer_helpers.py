@@ -1705,3 +1705,21 @@ def test_no_connection_means_downloading_as_before(ali, tmp_path):
     kept = [_kept(tmp_path, "3.3.3.5004", os.urandom(600 * 1024))]
     assert ali.kept_installer_matching(kept=kept, fetch=offline) is None
     assert ali.kept_installer_matching(kept=[], fetch=offline) is None
+
+
+def test_an_installed_installer_is_kept_once(ali, harness, tmp_path, monkeypatch):
+    """The prefix's copy goes once the shared folder holds the same file:
+    a gigabyte in every prefix otherwise."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(ali, "pe_file_version", lambda exe: "3.3.3.5004")
+    harness._keep_installer = inspect.getattr_static(
+        ali.AffinityInstallerGUI, "_keep_installer").__get__(harness)
+    here = Path(harness.directory) / "Installer"
+    here.mkdir()
+    (here / "Affinity-x64.exe").write_bytes(b"MZ" * 100)
+
+    harness._keep_installer(here / "Affinity-x64.exe", tmp_path / "Affinity.exe")
+
+    kept = tmp_path / "cache" / "AffinityOnLinux" / "installers" / "Affinity-x64-3.3.3.5004.exe"
+    assert kept.read_bytes() == b"MZ" * 100
+    assert not here.exists()

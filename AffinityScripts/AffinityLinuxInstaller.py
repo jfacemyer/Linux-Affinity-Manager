@@ -11731,7 +11731,17 @@ class AffinityInstallerGUI(QMainWindow):
                 tmp.replace(kept)
                 self.log(f"Installer kept for later installs: {kept}", "info")
             installer = Path(installer)
-            if installer.parent == Path(self.directory) / "Installer" and installer.name != name:
+            here = Path(self.directory) / "Installer"
+            if installer.parent == here and kept.stat().st_size == installer.stat().st_size:
+                # The prefix's own copy is the shared one again, a gigabyte
+                # in every prefix: later installs are offered the shared one.
+                installer.unlink()
+                try:
+                    here.rmdir()
+                except OSError:
+                    pass
+                self.log(f"Removed the prefix's copy of the installer; the kept one is {kept}", "info")
+            elif installer.parent == here and installer.name != name:
                 installer.replace(installer.with_name(name))
         except OSError as e:
             self.log(f"Could not keep the installer: {e}", "warning")
@@ -18321,11 +18331,6 @@ Would you like to continue with {distro_name} anyway?"""
                 if installer_file.exists():
                     installer_file.unlink()
                     self.log("Installer file removed", "success")
-            else:
-                self.log(
-                    f"Installer kept in .AffinityLinux/Installer/: {installer_file.name}",
-                    "info",
-                )
 
             if installs_unified:
                 if self.check_cancelled():
