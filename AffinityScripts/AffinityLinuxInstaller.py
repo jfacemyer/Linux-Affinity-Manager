@@ -1558,6 +1558,7 @@ class AffinityInstallerGUI(QMainWindow):
     step_progress_signal = pyqtSignal(float, str)
     progress_text_signal = pyqtSignal(str)
     operation_clock_signal = pyqtSignal(bool)
+    install_state_signal = pyqtSignal()
     show_message_signal = pyqtSignal(str, str, str)
     sudo_password_dialog_signal = pyqtSignal()
     interactive_prompt_signal = pyqtSignal(str, str)
@@ -1669,6 +1670,7 @@ class AffinityInstallerGUI(QMainWindow):
         self.step_progress_signal.connect(self._update_step_progress_safe)
         self.progress_text_signal.connect(self._update_progress_text_safe)
         self.operation_clock_signal.connect(self._operation_clock_safe)
+        self.install_state_signal.connect(self.show_install_state)
         self.show_message_signal.connect(self._show_message_safe)
         self.sudo_password_dialog_signal.connect(self._request_sudo_password_safe)
         self.interactive_prompt_signal.connect(self._request_interactive_response_safe)
@@ -2061,6 +2063,84 @@ class AffinityInstallerGUI(QMainWindow):
             button.setEnabled(enabled)
             if enabled:
                 button.setStyleSheet("")
+
+        self.show_install_state()
+
+    # ── where the install stands ─────────────────────────────────────────────
+
+    # The steps of an install, in order, as (state, next step, the method that
+    # takes it). The first one not yet done is where Continue picks up.
+    def install_state(self):
+        """(what the prefix has, the next step or None, its method name or None).
+
+        From files in the prefix only -- no Wine is started -- so it can be
+        asked on every change of operation."""
+        prefix = Path(self.directory)
+        if not (self.get_wine_path("wine").exists()
+                or self.get_wine_path("wine-staging").exists()):
+            return ("Wine is not set up in this prefix yet.",
+                    "set up Wine and the Windows components Affinity needs",
+                    "one_click_setup")
+        missing = [label for component, label in WINETRICKS_COMPONENTS
+                   if component != "renderer=vulkan"
+                   and not self._check_winetricks_component(component, None, None)]
+        if missing:
+            return ("Wine is set up, but some Windows components are missing: "
+                    + ", ".join(missing) + ".",
+                    "install the missing components",
+                    "install_winetricks_deps")
+        program_files = prefix / "drive_c" / "Program Files" / "Affinity"
+        v3 = program_files / "Affinity" / "Affinity.exe"
+        v2 = [program_files / d / e for d, e in
+              (("Photo 2", "Photo.exe"), ("Designer 2", "Designer.exe"),
+               ("Publisher 2", "Publisher.exe"))]
+        if not v3.exists():
+            if any(p.exists() for p in v2):
+                return ("Affinity is installed and ready.", None, None)
+            return ("Wine and everything Affinity needs are ready. "
+                    "Affinity is not installed yet.",
+                    "install Affinity", "_continue_install_affinity")
+        if not ((v3.parent / "aol-loader.dll").exists()
+                and (v3.parent / "aol-bootstrap.dll").exists()):
+            return ("Affinity is installed, without the Affinity on Linux fixes.",
+                    "install the Affinity on Linux fixes", "install_aol_loader")
+        return ("Affinity is installed and ready.", None, None)
+
+    def show_install_state(self):
+        """Show where the install stands, and offer the next step."""
+        label = getattr(self, "install_state_label", None)
+        if label is None:
+            return
+        try:
+            text, step, _ = self.install_state()
+        except Exception as e:  # noqa: BLE001 -- a status line must not break the window
+            label.setText(f"Could not tell what is installed: {e}")
+            self.continue_btn.hide()
+            return
+        busy = self.operation_in_progress
+        if busy and self.current_operation:
+            text += f" Working: {self.current_operation}."
+        elif step:
+            text += f" Next: {step}."
+        label.setText(text)
+        self.continue_btn.setVisible(step is not None)
+        self.continue_btn.setEnabled(step is not None and not busy)
+        self.continue_btn.setToolTip(
+            f"Pick up where the install stopped: {step}." if step else "")
+
+    def continue_install(self):
+        """Take the next step of the install, whatever stopped it."""
+        if self.operation_in_progress:
+            return
+        _, step, method = self.install_state()
+        if method is None:
+            self.show_install_state()
+            return
+        self.log(f"Continuing the install: {step}", "info")
+        getattr(self, method)()
+
+    def _continue_install_affinity(self):
+        self.install_application("Add")
 
     def center_window(self):
         """Center window on screen"""
@@ -4015,6 +4095,25 @@ class AffinityInstallerGUI(QMainWindow):
         card_layout.addLayout(header)
         self._section_title_labels.append((title, "Status & Log"))
 
+        # Where this prefix stands, and the step that comes next. Worked out
+        # from the prefix itself, so it is right after a restart, a cancel or
+        # a question answered by mistake -- the window used to say only
+        # "Ready" whatever was or was not installed.
+        state_row = QHBoxLayout()
+        state_row.setContentsMargins(0, 0, 0, 0)
+        state_row.setSpacing(12)
+        self.install_state_label = QLabel("")
+        self.install_state_label.setObjectName("progressLabel")
+        self.install_state_label.setWordWrap(True)
+        state_row.addWidget(self.install_state_label, stretch=1)
+        self.continue_btn = QPushButton("Continue")
+        self.continue_btn.setObjectName("actionButton")
+        self.continue_btn.setProperty("class", "primary")
+        self.continue_btn.clicked.connect(self.continue_install)
+        self.continue_btn.hide()
+        state_row.addWidget(self.continue_btn)
+        card_layout.addLayout(state_row)
+
         progress_section = QFrame()
         progress_section.setObjectName("progressSection")
         progress_layout = QVBoxLayout(progress_section)
@@ -5214,6 +5313,7 @@ class AffinityInstallerGUI(QMainWindow):
         self.current_operation = operation_name
         self.operation_in_progress = True
         self.operation_clock_signal.emit(True)
+        self.install_state_signal.emit()
         if self._last_clicked_button is not None:
             self._operation_button = self._last_clicked_button
             self.show_spinner_signal.emit(self._operation_button)
@@ -5224,6 +5324,7 @@ class AffinityInstallerGUI(QMainWindow):
         self.operation_in_progress = False
         self.current_operation = None
         self.operation_clock_signal.emit(False)
+        self.install_state_signal.emit()
         self.cancel_button_signal.emit(False)
         if self._operation_button is not None:
             self.hide_spinner_signal.emit(self._operation_button)
