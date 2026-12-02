@@ -5617,6 +5617,12 @@ def _log_unhandled(kind, value, tb):
 def main():
     sys.excepthook = _log_unhandled
     app = QApplication(sys.argv)
+    # The window's identity on the desktop. Left unset, Wayland is told
+    # "python3", the interpreter's name, and the task bar matches that to any
+    # menu entry claiming python3 -- Vorta's does -- and shows that program's
+    # name and icon.
+    app.setApplicationName("Affinity Linux Manager")
+    app.setDesktopFileName("AffinityLinuxManager")
     # Before any dialog: a question that pops up while the user is typing
     # elsewhere must not be answered by the next keystroke.
     keyguard.install(app)
