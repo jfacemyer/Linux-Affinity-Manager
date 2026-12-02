@@ -247,10 +247,13 @@ def install_document_definitions() -> list[str]:
     return problems
 
 
-def apply(p: DefaultPlan) -> list[str]:
-    """Make the prefix in the plan the Default. Returns notes for the user."""
+def apply(p: DefaultPlan, definitions=None) -> list[str]:
+    """Make the prefix in the plan the Default. Returns notes for the user.
+
+    `definitions` installs the document types and thumbnailer instead of the
+    installer's code: an AppImage carries the files but not the installer."""
     command, takes_files = launch_command(p.to_path)
-    notes: list[str] = install_document_definitions()
+    notes: list[str] = (definitions or install_document_definitions)()
     apps = desktopentry.applications_dir()
     apps.mkdir(parents=True, exist_ok=True)
     markers = [f"{DEFAULT_MARKER}={p.to_name}", f"{desktopentry.MARKER}={p.to_name}"]

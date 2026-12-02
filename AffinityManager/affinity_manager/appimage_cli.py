@@ -14,6 +14,8 @@ And for the user, or for the manager, through `Affinity.AppImage --manage
     upgrade           upgrade the install to this image
     switch            swap the install and the one kept from the last upgrade
     remove-previous   delete the one kept from the last upgrade
+    make-default      make this install the one that opens Affinity documents
+                      and takes the Canva sign-in
     snapshot          save the settings now
     snapshots         list the saved settings
     restore NAME      put saved settings back
@@ -41,7 +43,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     __package__ = "affinity_manager"
 
-from affinity_manager import appimage, maintenance, probe, snapshots  # noqa: E402
+from affinity_manager import appimage, appimagedefault, maintenance, probe, snapshots  # noqa: E402
 
 TITLE = "Affinity"
 EXIT_LAUNCH = 0
@@ -200,6 +202,41 @@ def _image(args) -> appimage.Image:
 def prepare(args, ui: Ui) -> int:
     image = _image(args)
     P = Path(args.prefix).expanduser()
+    code = _prepare(image, P, args, ui)
+    if code == EXIT_LAUNCH:
+        _desktop(image, P, ui)
+    return code
+
+
+def _desktop(image, P, ui) -> None:
+    """Documents and the Canva sign-in: take them when nobody has them, ask
+    when another install does (appimagedefault). Never in the way of starting
+    Affinity: a failure here is printed, and Affinity starts."""
+    if ui.mode == "none":
+        return
+    try:
+        action, holder = appimagedefault.what_to_do(P, image.path)
+        if action in ("take", "refresh"):
+            for note in appimagedefault.make_default(P, image.root):
+                print(note, file=sys.stderr)
+        elif action == "ask":
+            later = (appimagedefault.LATER_MANAGER if holder.by_manager
+                     else appimagedefault.LATER_OTHER).format(who=holder.label)
+            text = appimagedefault.QUESTION.format(who=_bold(holder.label), later=later)
+            pick = ui.choose(_rich(text), ["Make this the default",
+                                           f"Keep {holder.label}"], default=1)
+            if pick == 0:
+                notes = appimagedefault.make_default(P, image.root)
+                if notes:
+                    ui.info(_markup("\n".join(notes)))
+            else:
+                appimagedefault.keep(P, holder)
+    except Exception as exc:  # noqa: BLE001 -- reported; Affinity starts regardless
+        print(f"Could not set up opening documents with this AppImage: {exc}",
+              file=sys.stderr)
+
+
+def _prepare(image, P, args, ui) -> int:
 
     try:
         notes = appimage.resume(P)
@@ -366,6 +403,15 @@ def run(args) -> int:
     if cmd == "remove-previous":
         notes = appimage.remove_previous(P)
         return _result(args, {"notes": notes}, notes)
+    if cmd == "make-default":
+        if appimage.inspect(P) is None:
+            raise appimage.AppImageError(f"{P} is not an AppImage install.")
+        image = _image(args)
+        appimage.remember_image(P, image.path)
+        done = (f"{appimagedefault.install_name(P)} now opens Affinity documents "
+                "and takes the Canva sign-in.")
+        notes = appimagedefault.make_default(P, image.root) or [done]
+        return _result(args, {"notes": notes}, notes)
     if cmd == "resume":
         notes = appimage.resume(P) or ["Nothing was interrupted."]
         return _result(args, {"notes": notes}, notes)
@@ -408,6 +454,7 @@ def parser() -> argparse.ArgumentParser:
     up.add_argument("--unpacked", action="store_true")
     sub.add_parser("switch")
     sub.add_parser("remove-previous")
+    sub.add_parser("make-default")
     sub.add_parser("resume")
     snap = sub.add_parser("snapshot")
     snap.add_argument("--label", default="")
