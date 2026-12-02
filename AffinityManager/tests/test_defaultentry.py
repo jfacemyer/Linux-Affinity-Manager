@@ -177,3 +177,15 @@ def test_an_installer_without_the_document_types_is_said_not_fatal(
     notes = defaultentry.apply(defaultentry.plan("Work", make_prefix(root, "Work")))
     assert any("cannot install the Affinity document types" in n for n in notes)
     assert defaultentry.current() == "Work"
+
+
+def test_xdg_mime_gets_a_config_directory_to_write_in(tmp_path, monkeypatch):
+    """In a home with no ~/.config yet, xdg-mime fails to write mimeapps.list
+    and still exits 0."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    ran = []
+    monkeypatch.setattr(defaultentry.subprocess, "run",
+                        lambda argv, **k: ran.append(argv) or
+                        type("R", (), {"returncode": 0})())
+    assert defaultentry.xdg_mime_default("Affinity.desktop", "application/af") is None
+    assert (tmp_path / "config").is_dir() and ran

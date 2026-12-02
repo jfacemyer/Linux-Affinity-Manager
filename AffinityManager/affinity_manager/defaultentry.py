@@ -21,6 +21,7 @@ is replaced, never deleted.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import time
@@ -208,7 +209,16 @@ def _write(path: Path, lines: list[str]) -> None:
 
 
 def xdg_mime_default(entry_name: str, mime: str) -> str | None:
-    """Set one default handler; an error message, or None."""
+    """Set one default handler; an error message, or None.
+
+    xdg-mime writes mimeapps.list in the config directory and, where that
+    directory does not exist yet, fails while still exiting 0."""
+    config = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    try:
+        (Path(config).expanduser() if config else Path.home() / ".config").mkdir(
+            parents=True, exist_ok=True)
+    except OSError:
+        pass
     try:
         result = subprocess.run(["xdg-mime", "default", entry_name, mime],
                                 capture_output=True, text=True, timeout=30)
