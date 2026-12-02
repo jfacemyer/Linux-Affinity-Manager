@@ -15318,6 +15318,8 @@ class AffinityInstallerGUI(QMainWindow):
         )
 
         prefix_temp_dir(self.directory)
+        # One-Click Setup comes this way, not through _install_winetricks_deps.
+        self.disable_menu_builder(env)
         self.log(
             "Installing Wine components (this may take several minutes)...", "info"
         )

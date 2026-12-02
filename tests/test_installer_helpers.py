@@ -1723,3 +1723,16 @@ def test_an_installed_installer_is_kept_once(ali, harness, tmp_path, monkeypatch
     kept = tmp_path / "cache" / "AffinityOnLinux" / "installers" / "Affinity-x64-3.3.3.5004.exe"
     assert kept.read_bytes() == b"MZ" * 100
     assert not here.exists()
+
+
+def test_every_component_install_turns_the_menu_builder_off():
+    """One-Click Setup (configure_wine) and the components button
+    (_install_winetricks_deps) are separate paths; the first one was missed
+    once, and its installs wrote Wine's menu entries again."""
+    source = MODULE_PATH.read_text()
+    starts = [i for i in range(len(source))
+              if source.startswith('"Installing Wine components', i)]
+    assert len(starts) == 2
+    for at in starts:
+        before = source[source.rfind("\n    def ", 0, at):at]
+        assert "self.disable_menu_builder(env)" in before
