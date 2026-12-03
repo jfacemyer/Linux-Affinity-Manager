@@ -20,7 +20,7 @@ def test_the_sponsor_page_is_jfacemyers():
 
 def test_the_window_names_the_projects(qapp):
     for name in ("Affinity on Linux Manager", "Affinity Wine builds",
-                 "Affinity on Linux loader", "The installer"):
+                 "Affinity on Linux loader", "Affinity on Linux installer"):
         assert name in app.SPONSOR_TEXT
     d = app.SponsorDialog()
     assert d.sponsor.text() == "Open GitHub Sponsors"
