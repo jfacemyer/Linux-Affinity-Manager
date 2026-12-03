@@ -203,6 +203,75 @@ class SizedDialog(QDialog):
             fit_to_contents(self, min_width=self.FIT_MIN_WIDTH)
 
 
+SPONSOR_TEXT = """
+<p>Affinity on Linux is a community effort. These are the parts jfacemyer
+builds and maintains, and what a sponsorship supports.</p>
+
+<h3>Affinity on Linux Manager</h3>
+<p><b>Written by jfacemyer.</b> This app: several Affinity installs side by
+side, the Default your desktop opens, settings snapshots, backups and safe
+upgrades, and installs from an AppImage.</p>
+
+<h3>Affinity Wine builds</h3>
+<p><b>About 130 of the 160 patches</b> in the Wine that runs Affinity: a
+faster, hardware-accelerated interface, pen-tablet pressure, native file
+dialogs, window and focus fixes, and fixes for
+crashes and hangs. Each new Wine release is ported and tested.</p>
+
+<h3>Affinity on Linux loader</h3>
+<p>Fixes to Affinity's own behavior under Wine, applied in memory as it
+starts. Grown by jfacemyer from Noah Curoe's AffinityPluginLoader and
+WineFix.</p>
+
+<h3>The installer</h3>
+<p>ryzendew's Affinity on Linux installer, with jfacemyer's additions: the
+launcher that opens documents from your file manager and completes the Canva
+sign-in, font repairs, and installing the loader and these Wine builds.</p>
+"""
+
+
+class SponsorDialog(SizedDialog):
+    """What a sponsorship pays for: the projects, and jfacemyer's part in each.
+    The installer it hosts keeps its own Donate button for ryzendew."""
+
+    FIT_MIN_WIDTH = 560
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Sponsor this work")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 18, 20, 16)
+        layout.setSpacing(12)
+
+        text = QLabel(SPONSOR_TEXT)
+        text.setWordWrap(True)
+        text.setTextFormat(Qt.TextFormat.RichText)
+        text.setMaximumWidth(560)
+        layout.addWidget(text)
+
+        row = QHBoxLayout()
+        row.addStretch(1)
+        close = QPushButton("Close")
+        close.clicked.connect(self.reject)
+        self.sponsor = QPushButton("Open GitHub Sponsors")
+        self.sponsor.setObjectName("actionButton")
+        self.sponsor.setProperty("class", "primary")
+        self.sponsor.setToolTip(SPONSOR_URL)
+        self.sponsor.setDefault(True)
+        self.sponsor.clicked.connect(self.open_page)
+        row.addWidget(close)
+        row.addWidget(self.sponsor)
+        layout.addLayout(row)
+
+    def open_page(self):
+        if not QDesktopServices.openUrl(QUrl(SPONSOR_URL)):
+            QMessageBox.information(
+                self, "Sponsor",
+                f"Couldn't open a browser. The sponsor page is:\n{SPONSOR_URL}")
+            return
+        self.accept()
+
+
 class ConfirmDialog(SizedDialog):
     """A destructive action, behind a deliberate tick and a button.
 
@@ -3792,11 +3861,8 @@ class ManagerWindow(QMainWindow):
         return card
 
     def open_sponsor_page(self):
-        """Open the manager author's GitHub Sponsors page in the browser."""
-        if not QDesktopServices.openUrl(QUrl(SPONSOR_URL)):
-            QMessageBox.information(
-                self, "Sponsor",
-                f"Couldn't open a browser. The sponsor page is:\n{SPONSOR_URL}")
+        """The Sponsor window: the work, then the way to GitHub Sponsors."""
+        SponsorDialog(self).exec()
 
     def _build(self):
         central = QWidget()
@@ -3815,11 +3881,11 @@ class ManagerWindow(QMainWindow):
         top_layout.addWidget(title)
         top_layout.addStretch(1)
 
-        sponsor_button = QPushButton("Sponsor")
+        sponsor_button = QPushButton("Sponsor My Work on This Project")
         sponsor_button.setObjectName("zoomButton")
         sponsor_button.setMinimumHeight(30)
         sponsor_button.setToolTip(
-            f"Support the manager's development on GitHub Sponsors\n{SPONSOR_URL}")
+            "What jfacemyer has built for Affinity on Linux, and what sponsoring supports")
         sponsor_button.clicked.connect(self.open_sponsor_page)
         top_layout.addWidget(sponsor_button)
 
