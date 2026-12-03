@@ -223,10 +223,11 @@ crashes and hangs. Each new Wine release is ported and tested.</p>
 starts. Grown by jfacemyer from Noah Curoe's AffinityPluginLoader and
 WineFix.</p>
 
-<h3>The installer</h3>
-<p>ryzendew's Affinity on Linux installer, with jfacemyer's additions: the
-launcher that opens documents from your file manager and completes the Canva
-sign-in, font repairs, and installing the loader and these Wine builds.</p>
+<h3>Affinity on Linux installer</h3>
+<p><b>Maintained by jfacemyer</b>, building on the installer ryzendew started:
+the launcher that opens documents from your file manager and completes the
+Canva sign-in, font repairs, the loader and these Wine builds, and keeping it
+current with each Affinity and Wine release.</p>
 """
 
 
@@ -3881,8 +3882,10 @@ class ManagerWindow(QMainWindow):
         top_layout.addWidget(title)
         top_layout.addStretch(1)
 
-        sponsor_button = QPushButton("Sponsor My Work on This Project")
-        sponsor_button.setObjectName("zoomButton")
+        sponsor_button = self._primary(QPushButton("Sponsor My Work on This Project"))
+        # The accent style's padding is sized for the 44 px action buttons; in
+        # the top bar it clips the text, so it gets the bar's own padding.
+        sponsor_button.setStyleSheet("padding: 4px 16px;")
         sponsor_button.setMinimumHeight(30)
         sponsor_button.setToolTip(
             "What jfacemyer has built for Affinity on Linux, and what sponsoring supports")
