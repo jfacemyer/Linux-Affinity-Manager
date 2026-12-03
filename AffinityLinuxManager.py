@@ -2322,6 +2322,11 @@ class FindDialog(SizedDialog):
 # with its own row marked, and the buttons that start them sit together with a
 # line under each saying what it is for.
 
+# The Sponsor button in the top bar. The manager is jfacemyer's work; the
+# installer it hosts keeps its own Donate button for ryzendew.
+SPONSOR_URL = "https://github.com/sponsors/jfacemyer"
+
+
 COPY_KINDS = (
     ("backup", "Back up",
      "A copy kept wherever you choose, never launched: the whole prefix plus "
@@ -3786,6 +3791,13 @@ class ManagerWindow(QMainWindow):
             layout.addWidget(note)
         return card
 
+    def open_sponsor_page(self):
+        """Open the manager author's GitHub Sponsors page in the browser."""
+        if not QDesktopServices.openUrl(QUrl(SPONSOR_URL)):
+            QMessageBox.information(
+                self, "Sponsor",
+                f"Couldn't open a browser. The sponsor page is:\n{SPONSOR_URL}")
+
     def _build(self):
         central = QWidget()
         main_layout = QVBoxLayout(central)
@@ -3802,6 +3814,14 @@ class ManagerWindow(QMainWindow):
         title.setObjectName("titleLabel")
         top_layout.addWidget(title)
         top_layout.addStretch(1)
+
+        sponsor_button = QPushButton("Sponsor")
+        sponsor_button.setObjectName("zoomButton")
+        sponsor_button.setMinimumHeight(30)
+        sponsor_button.setToolTip(
+            f"Support the manager's development on GitHub Sponsors\n{SPONSOR_URL}")
+        sponsor_button.clicked.connect(self.open_sponsor_page)
+        top_layout.addWidget(sponsor_button)
 
         settings_button = QPushButton("Settings")
         settings_button.setObjectName("zoomButton")
