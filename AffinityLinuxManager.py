@@ -26,8 +26,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from PyQt6 import sip
-from PyQt6.QtCore import Qt, QThread, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QDesktopServices
+from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtGui import QBrush, QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -77,6 +77,7 @@ from affinity_manager import (
     removal,
     renaming,
     snapshots,
+    opener,
     oplock,
     prefixlog,
     prefixstate,
@@ -265,7 +266,7 @@ class SponsorDialog(SizedDialog):
         layout.addLayout(row)
 
     def open_page(self):
-        if not QDesktopServices.openUrl(QUrl(SPONSOR_URL)):
+        if not opener.open_url(SPONSOR_URL):
             QMessageBox.information(
                 self, "Sponsor",
                 f"Couldn't open a browser. The sponsor page is:\n{SPONSOR_URL}")
@@ -2309,8 +2310,7 @@ class FindDialog(SizedDialog):
     def _open_selected(self):
         """Show the prefix in the file manager.
 
-        QDesktopServices rather than xdg-open: it is the same mechanism without
-        a subprocess, and it honours the desktop's own file manager."""
+        Through opener: xdg-open, the desktop's own file manager."""
         rows = self.tree.selectedItems()
         if not rows:
             return
@@ -2321,7 +2321,7 @@ class FindDialog(SizedDialog):
                                 f"{path} no longer exists.")
             self._search()
             return
-        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+        if not opener.open_folder(path):
             QMessageBox.warning(
                 self, "Could not open it",
                 f"The desktop refused to open {path}. It is still there; open "
@@ -2934,7 +2934,7 @@ class BackupsDialog(SizedDialog):
     def _open(self):
         b = self.selected()
         if b:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(b.path)))
+            opener.open_folder(b.path)
 
     def _delete(self):
         b = self.selected()
