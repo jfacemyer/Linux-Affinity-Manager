@@ -1607,6 +1607,33 @@ def test_the_loader_retires_affinitypluginloader_and_keeps_its_settings(ali, tmp
     assert (app / "Affinity.exe").read_bytes() == b"MZ affinity"
 
 
+def test_plugins_installed_for_affinitypluginloader_are_kept(ali, tmp_path):
+    archive = _loader_archive(tmp_path / "l.tar.xz", LOADER)
+    app = tmp_path / "Affinity"
+    for rel in ("apl/plugins/WineFix.dll", "apl/plugins/WineFix.pdb", "apl/plugins/LoginFix.dll",
+                "apl/config/loginfix.toml", "apl/config/winefix.toml", "apl/logs/apl.log",
+                "aol/apl-plugins/LoginFix.dll"):
+        (app / rel).parent.mkdir(parents=True, exist_ok=True)
+        (app / rel).write_bytes(rel.encode())
+    (app / "AffinityHook.exe").write_bytes(b"MZ")
+    notes = ali.install_aol_loader_files(archive, app)
+    assert (app / "aol/apl-plugins/LoginFix.dll.2").read_bytes() == b"apl/plugins/LoginFix.dll"
+    assert (app / "aol/apl-plugins/LoginFix.dll").read_bytes() == b"aol/apl-plugins/LoginFix.dll"
+    assert (app / "aol/apl-config/loginfix.toml").is_file()
+    assert not list((app / "aol").rglob("WineFix*")) and not (app / "apl").exists()
+    assert any("LoginFix.dll" in text and "aol/apl-plugins" in text for _, text in notes)
+
+
+def test_unknown_files_keep_the_apl_folder_aside(ali, tmp_path):
+    archive = _loader_archive(tmp_path / "l.tar.xz", LOADER)
+    app = tmp_path / "Affinity"
+    (app / "apl").mkdir(parents=True)
+    (app / "apl" / "notes.txt").write_text("mine")
+    (app / "apl.old").mkdir()
+    ali.install_aol_loader_files(archive, app)
+    assert (app / "apl.old.2" / "notes.txt").read_text() == "mine" and not (app / "apl").exists()
+
+
 def test_the_loaders_own_settings_win_over_old_ones(ali, tmp_path):
     archive = _loader_archive(tmp_path / "l.tar.xz", LOADER)
     app = tmp_path / "Affinity"
