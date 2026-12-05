@@ -519,6 +519,8 @@ APL_SETTINGS = {"apl.toml": "aol.toml", "winefix.toml": "fixes.toml"}
 # are kept when it is retired (retire_apl). The same folders as the manager's.
 APL_KEPT_PLUGINS = Path("aol") / "apl-plugins"
 APL_KEPT_CONFIG = Path("aol") / "apl-config"
+# From loader 1.1.0: what runs the plugins in APL_KEPT_PLUGINS.
+APL_COMPAT = Path("aol") / "compat" / "AffinityPluginLoader.dll"
 
 
 def _free_name(path):
@@ -538,8 +540,9 @@ def retire_apl(install_dir):
     loader's fixes replace, and its logs); its two settings files carry to the
     loader's names unless the loader already has its own. Plugins someone
     installed for it are moved, never deleted, to aol/apl-plugins, and their
-    settings to aol/apl-config. Anything else left in apl/ keeps the folder,
-    renamed apl.old."""
+    settings to aol/apl-config; a loader with the compatibility layer
+    (APL_COMPAT, from 1.1.0) runs them from there. Anything else left in apl/
+    keeps the folder, renamed apl.old."""
     install_dir = Path(install_dir)
     notes = []
     apl = install_dir / "apl"
@@ -590,9 +593,11 @@ def retire_apl(install_dir):
     if removed:
         notes.append(("success", "Removed AffinityPluginLoader, which this loader replaces: " + ", ".join(removed)))
     if kept:
+        how = ("The loader runs them through its compatibility layer."
+               if (install_dir / APL_COMPAT).is_file()
+               else "The Affinity on Linux loader does not load them.")
         notes.append(("info", f"Kept {len(kept)} plugin file(s) made for AffinityPluginLoader in "
-                              f"{APL_KEPT_PLUGINS.as_posix()}: " + ", ".join(kept)
-                              + ". The Affinity on Linux loader does not load them."))
+                              f"{APL_KEPT_PLUGINS.as_posix()}: " + ", ".join(kept) + ". " + how))
     return notes
 
 

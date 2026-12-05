@@ -1622,6 +1622,17 @@ def test_plugins_installed_for_affinitypluginloader_are_kept(ali, tmp_path):
     assert (app / "aol/apl-config/loginfix.toml").is_file()
     assert not list((app / "aol").rglob("WineFix*")) and not (app / "apl").exists()
     assert any("LoginFix.dll" in text and "aol/apl-plugins" in text for _, text in notes)
+    assert any("does not load them" in text for _, text in notes)
+
+
+def test_a_loader_with_the_compatibility_layer_says_it_runs_kept_plugins(ali, tmp_path):
+    archive = _loader_archive(tmp_path / "l.tar.xz",
+                              dict(LOADER, **{"aol-loader/aol/compat/AffinityPluginLoader.dll": b"compat"}))
+    app = tmp_path / "Affinity"
+    (app / "apl/plugins").mkdir(parents=True)
+    (app / "apl/plugins/WineDpi.dll").write_bytes(b"third party")
+    notes = ali.install_aol_loader_files(archive, app)
+    assert any("runs them through its compatibility layer" in text for _, text in notes)
 
 
 def test_unknown_files_keep_the_apl_folder_aside(ali, tmp_path):
