@@ -642,6 +642,31 @@ def install_aol_loader_files(archive, install_dir):
     return notes
 
 
+def install_aol_title_files(archive, install_dir):
+    """Unpack Affinity Document Title into Affinity's folder. The archive holds
+    one folder, aol-document-title/, with regular files only, and must carry
+    aol/plugins/aol-document-title.dll; anything else refuses the whole
+    archive before a file is written. Returns the number of files written."""
+    install_dir = Path(install_dir)
+    with tarfile.open(archive, "r:*") as tar:
+        files = []
+        for m in tar.getmembers():
+            parts = Path(m.name).parts
+            if (not parts or parts[0] != "aol-document-title" or Path(m.name).is_absolute()
+                    or ".." in parts or not (m.isfile() or m.isdir())):
+                raise ValueError(f"unexpected entry in the Document Title archive: {m.name}")
+            if m.isfile() and len(parts) > 1:
+                files.append((m, Path(*parts[1:])))
+        if not any(rel == Path("aol/plugins/aol-document-title.dll") for _, rel in files):
+            raise ValueError("the Document Title archive has no aol/plugins/aol-document-title.dll")
+        for m, rel in files:
+            dest = install_dir / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with tar.extractfile(m) as src, open(dest, "wb") as out:
+                shutil.copyfileobj(src, out)
+    return len(files)
+
+
 def source_branch():
     return os.environ.get("AFFINITY_MANAGER_BRANCH", "").strip() or SOURCE_BRANCH
 
@@ -758,14 +783,28 @@ VKD3D_PROTON_SHA256 = "b85ea8219b71093a3924913dd7aae6172333dc0c069983ed510816d67
 # like the Wine build: a tarball that is not this one is refused. Rebuild with
 # its build.sh (reproducible), republish under a new tag, and update the
 # version and the hash together.
-AOL_LOADER_VERSION = "1.0.2"
-AOL_LOADER_SHA256 = "9d226a1b3f651a9a791d9cde3ba485c0d42df3aeda9c28c7a4b154addd7d7ea8"
+AOL_LOADER_VERSION = "1.1.0"
+AOL_LOADER_SHA256 = "34a3934cb625bcd54f3419d76479297ff5d7ca7a1ca90e4c728e77f46bed375f"
+
+# Affinity Document Title: the active document's name in the menu bar, a
+# plugin for the loader. Up to loader 1.0.2 the loader's own fixes showed it;
+# from 1.1.0 it is this plugin, installed with the loader and pinned the same
+# way. Its setting carries over from the fixes on its first start.
+AOL_TITLE_VERSION = "1.0.0"
+AOL_TITLE_SHA256 = "8b7620878fb614a31a26c3e59157a0ccda7c18aa5c93ab65f1fca4c4fa53b22e"
 
 
 def aol_loader_url():
     return release_download_url(
         f"{RELEASES_HOME}/AffinityOnLinuxLoader/releases/download/"
         f"v{AOL_LOADER_VERSION}/aol-loader-{AOL_LOADER_VERSION}.tar.xz"
+    )
+
+
+def aol_title_url():
+    return release_download_url(
+        f"{RELEASES_HOME}/AffinityDocumentTitle/releases/download/"
+        f"v{AOL_TITLE_VERSION}/aol-document-title-{AOL_TITLE_VERSION}.tar.xz"
     )
 
 
@@ -23794,6 +23833,7 @@ Would you like to continue with {distro_name} anyway?"""
                     return
                 for level, message in notes:
                     self.log(f"  {message}", level)
+                self._install_aol_title(Path(tmp), install_dir)
 
             # The loader is loaded by affinity-on-linux.exe, so the menu entry
             # has to start Affinity through it.
@@ -23810,6 +23850,29 @@ Would you like to continue with {distro_name} anyway?"""
         finally:
             if standalone:
                 self.end_operation()
+
+    def _install_aol_title(self, tmp, install_dir):
+        """Affinity Document Title, after the loader. Optional: if it cannot be
+        had, the loader stays installed and the log says how to add it."""
+        archive = Path(tmp) / f"aol-document-title-{AOL_TITLE_VERSION}.tar.xz"
+        later = ("Affinity works without it; the menu bar just shows no document name. "
+                 "Installing the fixes again adds it.")
+        if not self.download_file(aol_title_url(), str(archive), archive.name):
+            self.log(f"⚠ Could not download Affinity Document Title. {later}", "warning")
+            return
+        got = _sha256_of(archive)
+        if got != AOL_TITLE_SHA256:
+            self.log(f"⚠ {archive.name} is not the build this installer pins "
+                     f"(got {got[:16]}..., wanted {AOL_TITLE_SHA256[:16]}...). Not installing it. "
+                     + later, "warning")
+            return
+        try:
+            install_aol_title_files(archive, install_dir)
+        except (OSError, ValueError, tarfile.TarError) as e:
+            self.log(f"⚠ Could not install Affinity Document Title: {e}. {later}", "warning")
+            return
+        self.log(f"✓ Affinity Document Title {AOL_TITLE_VERSION}: the document's name in the menu bar",
+                 "success")
 
     def show_thanks(self):
         """Show special thanks window"""

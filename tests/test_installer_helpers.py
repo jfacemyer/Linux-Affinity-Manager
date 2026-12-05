@@ -264,6 +264,10 @@ def test_release_downloads_default_to_github(ali, monkeypatch):
         "https://github.com/jfacemyer/AffinityOnLinuxLoader/releases/download/"
         f"v{ali.AOL_LOADER_VERSION}/aol-loader-{ali.AOL_LOADER_VERSION}.tar.xz"
     )
+    assert ali.aol_title_url() == (
+        "https://github.com/jfacemyer/AffinityDocumentTitle/releases/download/"
+        f"v{ali.AOL_TITLE_VERSION}/aol-document-title-{ali.AOL_TITLE_VERSION}.tar.xz"
+    )
 
 
 def test_the_default_wine_is_11_22_and_follows_the_override(ali, monkeypatch):
@@ -320,6 +324,8 @@ def test_release_downloads_follow_the_override(ali, monkeypatch):
     assert other["wine_sha256"] == ali.WINE_11_18_SHA256
     assert ali.aol_loader_url().startswith(
         "https://git.example.org/someone/AffinityOnLinuxLoader/releases/download/")
+    assert ali.aol_title_url().startswith(
+        "https://git.example.org/someone/AffinityDocumentTitle/releases/download/")
 
 
 # --------------------------------------------------------------------------- #
@@ -1633,6 +1639,76 @@ def test_a_loader_with_the_compatibility_layer_says_it_runs_kept_plugins(ali, tm
     (app / "apl/plugins/WineDpi.dll").write_bytes(b"third party")
     notes = ali.install_aol_loader_files(archive, app)
     assert any("runs them through its compatibility layer" in text for _, text in notes)
+
+
+TITLE = {
+    "aol-document-title": None,
+    "aol-document-title/aol/plugins/aol-document-title.dll": b"MZ title",
+    "aol-document-title/aol/plugins/LICENSE-aol-document-title.txt": b"GPL",
+}
+
+
+def test_the_title_pin_is_a_real_checksum_for_a_versioned_release(ali):
+    import re
+    assert re.fullmatch(r"[0-9a-f]{64}", ali.AOL_TITLE_SHA256)
+    assert re.fullmatch(r"\d+\.\d+\.\d+", ali.AOL_TITLE_VERSION)
+
+
+def test_the_document_title_goes_into_aol_plugins(ali, tmp_path):
+    archive = _loader_archive(tmp_path / "t.tar.xz", TITLE)
+    app = tmp_path / "Affinity"
+    assert ali.install_aol_title_files(archive, app) == 2
+    assert (app / "aol/plugins/aol-document-title.dll").read_bytes() == b"MZ title"
+
+
+@pytest.mark.parametrize("entries", [
+    {"aol-document-title/../evil.dll": b"x", **TITLE},
+    {"other/aol/plugins/aol-document-title.dll": b"x"},
+    {"aol-document-title/aol/plugins/something-else.dll": b"x"},
+])
+def test_a_wrong_document_title_archive_writes_nothing(ali, tmp_path, entries):
+    archive = _loader_archive(tmp_path / "t.tar.xz", entries)
+    app = tmp_path / "Affinity"
+    with pytest.raises(ValueError):
+        ali.install_aol_title_files(archive, app)
+    assert not app.exists()
+
+
+class _TitleHost:
+    """What _install_aol_title needs of the window: a download and a log."""
+
+    def __init__(self, archive=None):
+        self.archive, self.lines = archive, []
+
+    def download_file(self, url, dest, name):
+        if self.archive is None:
+            return False
+        Path(dest).write_bytes(Path(self.archive).read_bytes())
+        return True
+
+    def log(self, message, level="info"):
+        self.lines.append((level, message))
+
+
+def test_the_document_title_installs_after_the_loader(ali, tmp_path, monkeypatch):
+    archive = _loader_archive(tmp_path / "t.tar.xz", TITLE)
+    monkeypatch.setattr(ali, "AOL_TITLE_SHA256", ali._sha256_of(archive))
+    host, app, tmp = _TitleHost(archive), tmp_path / "Affinity", tmp_path / "tmp"
+    tmp.mkdir()
+    ali.AffinityInstallerGUI._install_aol_title(host, tmp, app)
+    assert (app / "aol/plugins/aol-document-title.dll").is_file()
+    assert host.lines[-1][0] == "success"
+
+
+@pytest.mark.parametrize("download", [False, True])
+def test_a_document_title_that_cannot_be_had_only_warns(ali, tmp_path, download):
+    archive = _loader_archive(tmp_path / "t.tar.xz", TITLE) if download else None
+    host, app, tmp = _TitleHost(archive), tmp_path / "Affinity", tmp_path / "tmp"
+    tmp.mkdir()
+    ali.AffinityInstallerGUI._install_aol_title(host, tmp, app)    # the pin does not match this archive
+    assert not (app / "aol/plugins/aol-document-title.dll").exists()
+    assert [level for level, _ in host.lines] == ["warning"]
+    assert "Installing the fixes again adds it" in host.lines[0][1]
 
 
 def test_unknown_files_keep_the_apl_folder_aside(ali, tmp_path):

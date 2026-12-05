@@ -1,5 +1,13 @@
 # Changelog
 
+## [2026-12-04] - Plugins made for AffinityPluginLoader run again
+
+### Changed
+- **Plugins you installed for AffinityPluginLoader keep working.** Replacing AffinityPluginLoader with the Affinity on Linux fixes now moves them to `aol/apl-plugins` instead of deleting them, with their settings in `aol/apl-config`, and the fixes run them from there through a compatibility layer. They show in Affinity's Preferences as before. Tried with LoginFix, Wine DPI, NativePortal, HighlightOutline and FontSync. WineFix is still removed: the fixes and the Affinity Wine builds replace it. From the Affinity on Linux fixes [1.1.0](https://github.com/jfacemyer/AffinityOnLinuxLoader/releases/tag/v1.1.0).
+- **The document's name in the menu bar is a plugin of its own**, [Affinity Document Title](https://github.com/jfacemyer/AffinityDocumentTitle), installed with the fixes. Your setting for it carries over; it now appears in Affinity's Preferences under "Affinity Document Title".
+
+---
+
 ## [2026-11-23] - The Affinity on Linux fixes
 
 ### Added
